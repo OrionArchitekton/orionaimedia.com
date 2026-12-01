@@ -62,6 +62,5 @@ export const CHANNELS: Channel[] = [
 export type InDevelopmentProject = { name: string; href?: string };
 
 export const IN_DEVELOPMENT: InDevelopmentProject[] = [
-    { name: 'Talking Plants' },
-    { name: 'Yin vs Yang', href: 'https://www.tiktok.com/@theyinyang.house' }
+    { name: 'Talking Plants' }
 ];

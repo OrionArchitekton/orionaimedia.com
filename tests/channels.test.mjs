@@ -17,9 +17,6 @@ test('every channel has a valid feed id, a valid last-known release and https li
     }
 });
 
-test('the in-development row names Talking Plants (no link yet) and Yin vs Yang', () => {
-    assert.deepEqual(IN_DEVELOPMENT, [
-        { name: 'Talking Plants' },
-        { name: 'Yin vs Yang', href: 'https://www.tiktok.com/@theyinyang.house' }
-    ]);
+test('the in-development row names Talking Plants (no link yet) and omits retired brands', () => {
+    assert.deepEqual(IN_DEVELOPMENT, [{ name: 'Talking Plants' }]);
 });
