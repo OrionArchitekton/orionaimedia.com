@@ -75,7 +75,6 @@ const FRONT_DOOR_TEXT_IN_ORDER = [
     'Elsewhere Unfolds',
     'In development',
     'Talking Plants',
-    'Yin vs Yang',
     'All work here is made with AI-assisted production, including AI voices, music and imagery.'
 ];
 
@@ -93,6 +92,8 @@ test('the front door shows the name, three channels in order, the in-development
         assert(at > cursor, `"${text}" is missing or out of order`);
         cursor = at;
     }
+    assert(!main.includes('Yin vs Yang'), 'retired brand Yin vs Yang must not appear on front door');
+    assert(!main.includes('theyinyang.house'), 'retired TikTok link must not appear on front door');
     assert.match(main, /href="mailto:hello@orionaimedia\.com"/);
     assert.match(main, /href="\/privacy"/);
 });

@@ -36,8 +36,7 @@ One term per concept; the synonyms on the right are not used in code, copy, or t
      music. Links: YouTube.
 - Each channel card's title links to the channel's home (the hub for Orion Awakens, the
   YouTube channel for the others); the latest release line links to that video.
-- In-development row: **Talking Plants** (no link until it has a public home) and
-  **Yin vs Yang** (links to its TikTok).
+- In-development row: **Talking Plants** (no link until it has a public home).
 - Footer: an AI disclosure ("All work here is made with AI-assisted production, including AI
   voices, music and imagery."), a contact email link (hello@orionaimedia.com), and a link to
   the privacy note.
