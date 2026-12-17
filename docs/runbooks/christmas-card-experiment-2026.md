@@ -101,7 +101,7 @@ Configured on `acct_1UIz7aJkJR6ftNd6` (Orion Apex Capital LLC, switcher org `Com
    - `${ORDER_ID}-mobile.mp4` (4.3 MB) attached directly so the buyer can save to Photos and text/AirDrop/WhatsApp immediately.
    - Free typo re-render & support line (`hello@orionaimedia.com`).
 5. **Link Expiration / Revocation (2027-01-31):**
-   - Personal Gmail Drive does not enforce native `expirationTime` timers. On **2027-01-31**, run `gdrive mutate remove-permission <FILE_ID> <PERMISSION_ID>` (or `gdrive mutate trash <FILE_ID>`) for every order in the ledger and confirm `gdrive readonly permissions <FILE_ID>` shows owner-only.
+   - Personal Gmail Drive does not enforce native `expirationTime` timers, and moving a file to Trash does **not** revoke shared access until permanent deletion (~30 days later). On **2027-01-31**, explicitly revoke every non-owner permission via `gdrive mutate remove-permission <FILE_ID> <PERMISSION_ID>` for every order in the ledger, confirm `gdrive readonly permissions <FILE_ID>` shows owner-only, and verify an unauthenticated `curl -sI "https://drive.google.com/uc?export=download&id=<FILE_ID>"` redirects to Google sign-in / fails closed (no file download). Only after permission revocation is verified may the file optionally be trashed.
 
 ---
 

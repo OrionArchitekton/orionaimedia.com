@@ -147,12 +147,8 @@ def sanitize_text(
         if cat.startswith("C"):
             cleaned_chars.append(" ")
             continue
-        # Drop supplementary-plane symbols/emoji and BMP dingbats/pictographs unsupported by Latin serif fonts
-        if ord(ch) > 0xFFFF:
-            continue
-        if cat == "So" and ch not in {"©", "®", "™", "°", "§", "•", "·"}:
-            continue
-        # Drop variation selectors
+        # Drop invisible variation selectors; keep all visible glyphs so verify_font_glyphs
+        # fails closed instead of silently omitting unsupported characters from a paid order.
         if 0xFE00 <= ord(ch) <= 0xFE0F:
             continue
         cleaned_chars.append(ch)
@@ -236,8 +232,7 @@ def verify_font_glyphs(
     for ch in text:
         if ch.isspace():
             continue
-        ch_mask = bytes(font.getmask(ch))
-        if ch_mask == notdef_mask:
+        if ord(ch) > 0xFFFF or bytes(font.getmask(ch)) == notdef_mask:
             if ch not in unsupported:
                 unsupported.append(ch)
     if unsupported:

@@ -64,10 +64,11 @@ import sys, json
 expected_live = (sys.argv[1] == "live")
 d = json.load(sys.stdin)
 actual_live = bool(d.get("livemode"))
+link_id = d.get("id")
 if actual_live != expected_live:
-    sys.stderr.write(f"Error: Stripe returned livemode={actual_live} for {d.get(\"id\")}, expected {expected_live}.\n")
+    sys.stderr.write(f"Error: Stripe returned livemode={actual_live} for {link_id}, expected {expected_live}.\n")
     sys.exit(2)
-print("Verified Payment Link:", d["id"], "active:", d["active"], "livemode:", actual_live)
+print("Verified Payment Link:", link_id, "active:", d.get("active"), "livemode:", actual_live)
 ' "$MODE"
 
 if [[ "$LIST_ONLY" -eq 0 ]]; then
@@ -103,8 +104,9 @@ expected_live = (sys.argv[1] == "live")
 payload = json.load(sys.stdin)
 data = payload.get("data", [])
 for s in data:
+    sid = s.get("id")
     if bool(s.get("livemode")) != expected_live:
-        sys.stderr.write(f"Error: session {s.get(\"id\")} livemode mismatch.\n")
+        sys.stderr.write(f"Error: session {sid} livemode mismatch.\n")
         sys.exit(2)
     def iso(ts):
         if ts is None:

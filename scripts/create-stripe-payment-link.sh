@@ -61,8 +61,9 @@ PROD_ID=$(stripe products create "${EXTRA_FLAGS[@]}" \
 import sys, json
 expected_live = (sys.argv[1] == "live")
 d = json.load(sys.stdin)
-if bool(d.get("livemode")) != expected_live:
-    sys.stderr.write(f"Error: product created with livemode={d.get(\"livemode\")}, expected {expected_live}.\n")
+actual_live = bool(d.get("livemode"))
+if actual_live != expected_live:
+    sys.stderr.write(f"Error: product created with livemode={actual_live}, expected {expected_live}.\n")
     sys.exit(2)
 print(d["id"])
 ' "$MODE")

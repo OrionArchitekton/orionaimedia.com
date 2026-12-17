@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """Unit tests for personalize_christmas_card.py safe text handling and card rendering."""
 
+import json
+import os
+import stat
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -29,17 +33,29 @@ class TestSafeTextHandling(unittest.TestCase):
         self.assertEqual(cleaned, "Maya & Theo !")
         self.assertFalse(heart)
 
-    def test_detects_heart_and_prevents_tofu_emoji(self) -> None:
+    def test_detects_hearts_and_rejects_unsupported_emoji_fail_closed(self) -> None:
         copy = build_card_copy(
             recipient="Maya & Theo!",
             sender="With love, Aunt Clara & Sam ❤️",
-            message="Wishing you warmth & joy! 🎄✨ ♥",
+            message="Wishing you warmth & joy! ♥",
         )
         self.assertTrue(copy.sender_heart)
         self.assertTrue(copy.message_heart)
         self.assertEqual(copy.sender, "With love, Aunt Clara & Sam")
-        # Non-BMP emoji dropped cleanly without tofu boxes; heart flag preserved
         self.assertEqual(copy.message, "Wishing you warmth & joy!")
+
+        # Non-heart emoji and supplementary-plane glyphs are preserved through sanitize_text
+        # so verify_font_glyphs rejects them fail-closed instead of silently dropping buyer text.
+        if DEFAULT_FONT_DIR.exists():
+            with tempfile.TemporaryDirectory() as tmp:
+                for bad_msg in ("Wishing you joy! 🎄✨", "🎄"):
+                    bad_copy = build_card_copy(
+                        recipient="Maya & Theo!",
+                        sender="Aunt Clara",
+                        message=bad_msg,
+                    )
+                    with self.assertRaises(ValueError):
+                        render_keepsake_overlay_png(bad_copy, Path(tmp) / "emoji.png", font_dir=DEFAULT_FONT_DIR)
 
     def test_preserves_heart_only_personal_note(self) -> None:
         if not DEFAULT_FONT_DIR.exists():
@@ -161,10 +177,139 @@ class TestSafeTextHandling(unittest.TestCase):
         if not DEFAULT_FONT_DIR.exists():
             self.skipTest("OFL fonts not staged")
         with tempfile.TemporaryDirectory() as tmp:
-            for sample in ("新年快乐", "عيد ميلاد مجيد", "Ɛsi"):
+            for sample in ("新年快乐", "عيد ميلاد مجيد", "Ɛsi", "Maya & \U00020bb7"):
                 copy = build_card_copy(recipient=sample, sender="Aunt Clara")
                 with self.assertRaises(ValueError):
                     render_keepsake_overlay_png(copy, Path(tmp) / "bad.png", font_dir=DEFAULT_FONT_DIR)
+
+
+class TestStripeShellScripts(unittest.TestCase):
+    def _write_mock_stripe(self, bin_dir: Path, log_path: Path) -> None:
+        mock_path = bin_dir / "stripe"
+        mock_path.write_text(
+            f"""#!/usr/bin/env python3
+import json, sys
+args = sys.argv[1:]
+with open({str(log_path)!r}, "a", encoding="utf-8") as f:
+    f.write(json.dumps(args) + "\\n")
+is_live = "--live" in args
+if args[:2] == ["account", "retrieve"]:
+    print(json.dumps({{"id": "acct_1UIz7aJkJR6ftNd6", "business_profile": {{"name": "Orion Apex Capital"}}}}))
+elif args[:2] == ["products", "create"]:
+    print(json.dumps({{"id": "prod_mock123", "livemode": is_live}}))
+elif args[:2] == ["prices", "create"]:
+    print(json.dumps({{"id": "price_mock123", "livemode": is_live}}))
+elif args[:2] == ["payment_links", "create"]:
+    print(json.dumps({{"id": "plink_mock123", "url": "https://buy.stripe.com/test_mock123", "livemode": is_live}}))
+elif args[:2] == ["payment_links", "retrieve"]:
+    print(json.dumps({{"id": args[2], "active": True, "livemode": is_live}}))
+elif args[:2] == ["payment_links", "update"]:
+    print(json.dumps({{"id": args[2], "active": False, "livemode": is_live}}))
+elif args[:3] == ["checkout", "sessions", "list"]:
+    has_cursor = any("starting_after=cs_page1" in a for a in args)
+    if not has_cursor:
+        print(json.dumps({{
+            "has_more": True,
+            "data": [{{
+                "id": "cs_page1",
+                "livemode": is_live,
+                "created": 1798142000,
+                "expires_at": 1798228400,
+                "status": "complete",
+                "payment_status": "paid",
+                "amount_total": 999,
+                "client_reference_id": "xmas2026_yt",
+                "customer_details": {{"email": "buyer1@example.com"}},
+                "payment_intent": {{"id": "pi_1", "created": 1798142010, "status": "succeeded"}},
+                "custom_fields": [{{"key": "recipientNames", "text": {{"value": "Maya & Theo"}}}}],
+            }}],
+        }}))
+    else:
+        print(json.dumps({{
+            "has_more": False,
+            "data": [{{
+                "id": "cs_page2",
+                "livemode": is_live,
+                "created": 1798142100,
+                "expires_at": 1798228500,
+                "status": "open",
+                "payment_status": "unpaid",
+                "amount_total": 999,
+                "client_reference_id": "xmas2026_ig",
+                "customer_details": {{"email": "buyer2@example.com"}},
+                "payment_intent": None,
+                "custom_fields": [],
+            }}],
+        }}))
+else:
+    sys.stderr.write("Unexpected mock stripe args: " + str(args) + "\\n")
+    sys.exit(9)
+""",
+            encoding="utf-8",
+        )
+        mock_path.chmod(mock_path.stat().st_mode | stat.S_IXUSR)
+
+    def test_create_and_close_scripts_execute_end_to_end_with_mocked_stripe(self) -> None:
+        scripts_dir = Path(__file__).resolve().parent
+        with tempfile.TemporaryDirectory() as tmp:
+            bin_dir = Path(tmp) / "bin"
+            bin_dir.mkdir()
+            log_path = Path(tmp) / "calls.jsonl"
+            self._write_mock_stripe(bin_dir, log_path)
+
+            env = os.environ.copy()
+            env.pop("STRIPE_API_KEY", None)
+            env["PATH"] = f"{bin_dir}:{env.get('PATH', '')}"
+
+            # 1) Create Payment Link end-to-end (product -> price -> payment_link)
+            res_create = subprocess.run(
+                ["bash", str(scripts_dir / "create-stripe-payment-link.sh")],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res_create.returncode, 0, msg=res_create.stderr + res_create.stdout)
+            self.assertIn("Payment Link ID: plink_mock123", res_create.stdout)
+
+            # 2) Deactivate + paginate 2 pages in live mode
+            res_close = subprocess.run(
+                [
+                    "bash",
+                    str(scripts_dir / "close-christmas-card-sales.sh"),
+                    "--payment-link",
+                    "plink_mock123",
+                    "--live-confirmed",
+                ],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res_close.returncode, 0, msg=res_close.stderr + res_close.stdout)
+            self.assertIn('"session_id": "cs_page1"', res_close.stdout)
+            self.assertIn('"session_id": "cs_page2"', res_close.stdout)
+            self.assertIn("Reconciliation complete: 2 session(s) across 2 page(s).", res_close.stdout)
+
+            # 3) List-only reconciliation does NOT call payment_links update
+            log_path.unlink()
+            res_list = subprocess.run(
+                [
+                    "bash",
+                    str(scripts_dir / "close-christmas-card-sales.sh"),
+                    "--payment-link",
+                    "plink_mock123",
+                    "--list-only",
+                ],
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(res_list.returncode, 0, msg=res_list.stderr + res_list.stdout)
+            calls = [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines()]
+            self.assertFalse(any(c[:2] == ["payment_links", "update"] for c in calls))
+            self.assertEqual(sum(1 for c in calls if c[:3] == ["checkout", "sessions", "list"]), 2)
 
 
 if __name__ == "__main__":
