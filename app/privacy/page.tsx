@@ -39,9 +39,10 @@ export default function PrivacyPage() {
                 <p>{`Orion Ascend Media is a brand of ${SITE_OWNER}.`}</p>
                 <p>
                     This site collects nothing beyond standard hosting logs, kept by our hosting provider for
-                    security and operations.
+                    security and operations. For our seasonal Christmas card page, hosting logs also record allowlisted
+                    campaign source tags and pass them to Stripe Checkout when you choose to purchase.
                 </p>
-                <p>It sets no tracking cookies, runs no analytics and has no forms.</p>
+                <p>It sets no tracking cookies, runs no third-party analytics and has no forms.</p>
                 <p>
                     Thumbnails of our latest videos are served from this site&apos;s own domain, so visiting it does
                     not contact YouTube.
