@@ -145,7 +145,7 @@ export default async function ChristmasCardPage({ searchParams }: PageProps) {
                     <dl className="mt-7 grid grid-cols-3 gap-3 border-t border-gold/20 pt-5 text-left text-xs">
                         <div>
                             <dt className="uppercase tracking-[0.14em] text-gold">Format</dt>
-                            <dd className="mt-1 font-medium text-cream">1080p60 HD MP4</dd>
+                            <dd className="mt-1 font-medium text-cream">1080p60 HD + Mobile MP4</dd>
                         </div>
                         <div>
                             <dt className="uppercase tracking-[0.14em] text-gold">Delivery</dt>
@@ -156,6 +156,10 @@ export default async function ChristmasCardPage({ searchParams }: PageProps) {
                             <dd className="mt-1 font-medium text-cream">Dec 24, Noon PT</dd>
                         </div>
                     </dl>
+                    <p className="mt-3 text-xs leading-relaxed text-[#D2C9AF]">
+                        Secure checkout via Stripe. Orion Ascend Media is a brand of Orion Apex Capital LLC; Stripe
+                        Checkout and your card statement display <strong className="text-cream">ORION APEX CAPITAL</strong>.
+                    </p>
                 </div>
 
                 <div>
@@ -277,16 +281,20 @@ export default async function ChristmasCardPage({ searchParams }: PageProps) {
                         <div>
                             <h3 className="font-semibold text-cream">Fulfillment &amp; Christmas Eve cutoff</h3>
                             <p className="mt-1">
-                                Every card is rendered individually to order and emailed as an HD MP4 download within{' '}
-                                <strong className="text-cream">12 hours</strong>. Orders close{' '}
+                                Every card is rendered individually to order and emailed within{' '}
+                                <strong className="text-cream">12 hours</strong> with both a private 1080p60 HD download
+                                link (active through January 31, 2027) and an attached mobile-ready MP4 for instant
+                                texting or AirDrop. Orders close{' '}
                                 <strong className="text-cream">{ORDER_CUTOFF_LABEL}</strong>; all orders placed before
                                 cutoff are delivered by <strong className="text-cream">{CHRISTMAS_EVE_DELIVERY_LABEL}</strong>.
                             </p>
                         </div>
                         <div>
-                            <h3 className="font-semibold text-cream">Free typo fix &amp; simple refund promise</h3>
+                            <h3 className="font-semibold text-cream">Billing identity, typo fix &amp; refund promise</h3>
                             <p className="mt-1">
-                                Need a spelling tweak after checkout? Email{' '}
+                                Orion Ascend Media is operated by <strong className="text-cream">Orion Apex Capital LLC</strong>{' '}
+                                (your statement reads <strong className="text-cream">ORION APEX CAPITAL</strong>). Need
+                                a spelling tweak after checkout? Email{' '}
                                 <a
                                     href={`mailto:${SUPPORT_EMAIL}?subject=Christmas%20Card%20Support`}
                                     className="text-gold-light underline underline-offset-4 hover:text-cream"

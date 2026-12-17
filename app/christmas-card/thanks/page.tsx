@@ -37,16 +37,18 @@ export default function ChristmasCardThanksPage() {
                         <h2 className="font-serif text-xl font-semibold text-gold-light">What happens next</h2>
                         <ul className="mt-2 space-y-2 text-[#D2C9AF]">
                             <li>
-                                <strong className="text-cream">1. Delivery within 12 hours:</strong> Your personalized
-                                1080p60 HD MP4 will arrive at the email address you provided at checkout.
+                                <strong className="text-cream">1. Delivery within 12 hours:</strong> Your email will
+                                include both a private 1080p60 HD download link (active through January 31, 2027) and an
+                                attached mobile-ready MP4 for instant sharing.
                             </li>
                             <li>
                                 <strong className="text-cream">2. Christmas Eve cutoff:</strong> Orders placed before{' '}
                                 {ORDER_CUTOFF_LABEL} are delivered by {CHRISTMAS_EVE_DELIVERY_LABEL}.
                             </li>
                             <li>
-                                <strong className="text-cream">3. Ready to send anywhere:</strong> Download the video
-                                to your phone and share by text, iMessage, WhatsApp, AirDrop, or email.
+                                <strong className="text-cream">3. Billing descriptor:</strong> Orion Ascend Media is a
+                                brand of Orion Apex Capital LLC; your receipt and card statement will display{' '}
+                                <strong className="text-cream">ORION APEX CAPITAL</strong>.
                             </li>
                         </ul>
                     </div>
