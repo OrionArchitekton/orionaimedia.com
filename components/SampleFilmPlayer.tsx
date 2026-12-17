@@ -34,7 +34,7 @@ export default function SampleFilmPlayer({ src, poster, finaleStartSec = 31.5 }:
                         controls
                         playsInline
                         preload="metadata"
-                        className="aspect-[9/16] max-h-[54vh] w-full bg-midnight object-cover sm:max-h-none"
+                        className="aspect-[9/16] max-h-[54vh] w-full bg-midnight object-contain sm:max-h-none sm:object-cover"
                         aria-label="Sample personalized Jingle Bells Village Christmas card for Maya and Theo"
                     />
                 </div>

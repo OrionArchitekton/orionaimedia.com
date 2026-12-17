@@ -256,6 +256,10 @@ export default async function ChristmasCardPage({ searchParams }: PageProps) {
                             delicate red heart glyph when you include &hearts;)
                         </li>
                         <li>
+                            <strong className="text-cream">Supported characters:</strong> English and Latin-alphabet
+                            names and notes (including accented letters like &eacute;, &ntilde;, &uuml; and &hearts;)
+                        </li>
+                        <li>
                             <strong className="text-cream">Original music &amp; art:</strong> 100% original procedural
                             3D village and synthesized public-domain Jingle Bells chimes
                         </li>
@@ -285,9 +289,10 @@ export default async function ChristmasCardPage({ searchParams }: PageProps) {
                             <h3 className="font-semibold text-cream">Fulfillment &amp; Christmas Eve cutoff</h3>
                             <p className="mt-1">
                                 Every card is rendered individually to order and emailed within{' '}
-                                <strong className="text-cream">12 hours</strong> with both a private 1080p60 HD download
-                                link (active through January 31, 2027) and an attached mobile-ready MP4 for instant
-                                texting or AirDrop. Orders close{' '}
+                                <strong className="text-cream">12 hours</strong> with both an HD download link (private
+                                to Google accounts, or an unlisted link accessible to anyone holding it for non-Google
+                                emails, revoked January 31, 2027) and an attached mobile-ready MP4 for instant texting
+                                or AirDrop. Orders close{' '}
                                 <strong className="text-cream">{ORDER_CUTOFF_LABEL}</strong>; all orders placed before
                                 cutoff are delivered by <strong className="text-cream">{CHRISTMAS_EVE_DELIVERY_LABEL}</strong>.
                             </p>

@@ -35,7 +35,7 @@ done
 echo "Creating product in Stripe ${MODE^^} mode..."
 PROD_ID=$(stripe products create "${EXTRA_FLAGS[@]}" \
   -d "name=Personalized Jingle Bells Village Christmas Card (HD Video)" \
-  -d "description=A 39-second 1080p60 animated musical Christmas keepsake customized with your recipient names, personal message, and sender signature. Delivered by email within 12 hours." \
+  -d "description=A 41-second 1080p60 animated musical Christmas keepsake customized with your recipient names, personal message, and sender signature. Delivered by email within 12 hours." \
   -d "metadata[experiment]=oam-christmas-card-2026" \
   | python3 -c 'import sys,json; print(json.load(sys.stdin)["id"])')
 
@@ -48,7 +48,7 @@ PRICE_ID=$(stripe prices create "${EXTRA_FLAGS[@]}" \
   -d "metadata[experiment]=oam-christmas-card-2026" \
   | python3 -c 'import sys,json; print(json.load(sys.stdin)["id"])')
 
-echo "Created $9.99 USD one-time price: $PRICE_ID"
+echo "Created \$9.99 USD one-time price: $PRICE_ID"
 
 AFTER_ARGS=()
 if [[ -n "$REDIRECT_URL" ]]; then
@@ -66,19 +66,19 @@ fi
 PL_JSON=$(stripe payment_links create "${EXTRA_FLAGS[@]}" \
   -d "line_items[0][price]=$PRICE_ID" \
   -d "line_items[0][quantity]=1" \
-  -d "custom_fields[0][key]=recipient_names" \
+  -d "custom_fields[0][key]=recipientNames" \
   -d "custom_fields[0][label][type]=custom" \
-  -d "custom_fields[0][label][custom]=Recipient name(s) (e.g. Niko and Kyrie)" \
+  -d "custom_fields[0][label][custom]=Recipient name(s) (e.g. Maya and Theo)" \
   -d "custom_fields[0][type]=text" \
   -d "custom_fields[0][text][maximum_length]=60" \
   -d "custom_fields[0][optional]=false" \
-  -d "custom_fields[1][key]=sender_names" \
+  -d "custom_fields[1][key]=senderNames" \
   -d "custom_fields[1][label][type]=custom" \
-  -d "custom_fields[1][label][custom]=From (e.g. With love, Uncle Dan and Eli)" \
+  -d "custom_fields[1][label][custom]=From (e.g. With love, Aunt Clara and Sam)" \
   -d "custom_fields[1][type]=text" \
   -d "custom_fields[1][text][maximum_length]=60" \
   -d "custom_fields[1][optional]=false" \
-  -d "custom_fields[2][key]=personal_message" \
+  -d "custom_fields[2][key]=personalMessage" \
   -d "custom_fields[2][label][type]=custom" \
   -d "custom_fields[2][label][custom]=Short personal message (optional)" \
   -d "custom_fields[2][type]=text" \

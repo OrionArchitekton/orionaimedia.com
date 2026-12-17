@@ -185,9 +185,57 @@ def load_font(path: Path, size: int, weight: int | None = None) -> ImageFont.Fre
     return font
 
 
+def verify_font_glyphs(
+    font: ImageFont.FreeTypeFont,
+    text: str,
+    *,
+    field_name: str,
+) -> None:
+    """
+    Fail closed if any non-whitespace character falls back to the font's missing-glyph
+    (.notdef) shape (for example CJK or Arabic characters in a Latin serif font).
+    """
+    notdef_mask = bytes(font.getmask("\uffff"))
+    unsupported: list[str] = []
+    for ch in text:
+        if ch.isspace():
+            continue
+        ch_mask = bytes(font.getmask(ch))
+        if ch_mask == notdef_mask:
+            if ch not in unsupported:
+                unsupported.append(ch)
+    if unsupported:
+        sample = "".join(unsupported[:8])
+        raise ValueError(
+            f"{field_name} contains character(s) unsupported by the card font ({sample!r}); "
+            "only English and Latin-alphabet characters are supported."
+        )
+
+
 def measure_text(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.FreeTypeFont) -> tuple[int, int]:
     bbox = draw.textbbox((0, 0), text, font=font)
     return bbox[2] - bbox[0], bbox[3] - bbox[1]
+
+
+def split_oversized_word(
+    draw: ImageDraw.ImageDraw,
+    word: str,
+    font: ImageFont.FreeTypeFont,
+    max_width: int,
+) -> list[str]:
+    """Split a single word wider than max_width into bounded chunks without losing characters."""
+    chunks: list[str] = []
+    chunk = ""
+    for ch in word:
+        tw, _ = measure_text(draw, chunk + ch, font)
+        if tw <= max_width or not chunk:
+            chunk += ch
+        else:
+            chunks.append(chunk)
+            chunk = ch
+    if chunk:
+        chunks.append(chunk)
+    return chunks
 
 
 def wrap_text(
@@ -195,8 +243,8 @@ def wrap_text(
     text: str,
     font: ImageFont.FreeTypeFont,
     max_width: int,
-    max_lines: int,
 ) -> list[str]:
+    """Wrap text so EVERY emitted line fits within max_width and ZERO characters are dropped."""
     words = text.split(" ")
     lines: list[str] = []
     current = ""
@@ -205,24 +253,23 @@ def wrap_text(
         w, _ = measure_text(draw, candidate, font)
         if w <= max_width:
             current = candidate
+            continue
+
+        if current:
+            lines.append(current)
+            current = ""
+
+        word_w, _ = measure_text(draw, word, font)
+        if word_w <= max_width:
+            current = word
         else:
-            if current:
-                lines.append(current)
-                current = word
-            else:
-                # Single word wider than max_width: hard-split cleanly
-                chunk = ""
-                for ch in word:
-                    tw, _ = measure_text(draw, chunk + ch, font)
-                    if tw <= max_width or not chunk:
-                        chunk += ch
-                    else:
-                        lines.append(chunk)
-                        chunk = ch
-                current = chunk
+            chunks = split_oversized_word(draw, word, font, max_width)
+            lines.extend(chunks[:-1])
+            current = chunks[-1]
+
     if current:
         lines.append(current)
-    return lines[:max_lines]
+    return lines
 
 
 def fit_lines(
@@ -235,39 +282,24 @@ def fit_lines(
     weight: int,
     max_width: int,
     max_lines: int,
+    field_name: str = "text",
 ) -> tuple[ImageFont.FreeTypeFont, list[str]]:
-    for size in range(start_size, min_size - 1, -2):
+    """
+    Fit text cleanly inside max_width and max_lines without ever silently clipping or
+    discarding characters. Tries down to min_size (and falls back to smaller readable sizes
+    down to 22px for extreme edge cases like 60 consecutive wide capitals); raises explicit
+    ValueError if text still cannot fit.
+    """
+    floor_size = min(min_size, 22)
+    for size in range(start_size, floor_size - 1, -2):
         font = load_font(font_path, size, weight=weight)
-        words = text.split(" ")
-        lines: list[str] = []
-        current = ""
-        fits = True
-        for word in words:
-            candidate = word if not current else f"{current} {word}"
-            w, _ = measure_text(draw, candidate, font)
-            if w <= max_width:
-                current = candidate
-            else:
-                if current:
-                    lines.append(current)
-                    current = word
-                    if len(lines) >= max_lines:
-                        fits = False
-                        break
-                    w2, _ = measure_text(draw, current, font)
-                    if w2 > max_width:
-                        fits = False
-                        break
-                else:
-                    fits = False
-                    break
-        if fits and current:
-            lines.append(current)
-        if fits and len(lines) <= max_lines:
+        lines = wrap_text(draw, text, font, max_width)
+        if len(lines) <= max_lines and all(measure_text(draw, ln, font)[0] <= max_width for ln in lines):
             return font, lines
 
-    font = load_font(font_path, min_size, weight=weight)
-    return font, wrap_text(draw, text, font, max_width, max_lines)
+    raise ValueError(
+        f"{field_name} cannot fit within {max_lines} lines at {max_width}px width without truncation"
+    )
 
 
 def draw_tracked_centered(
@@ -396,6 +428,7 @@ def render_keepsake_overlay_png(
     inner_max_w = card_w - 104
 
     season_font = load_font(sans_reg, 22, weight=600)
+    verify_font_glyphs(season_font, copy.season, field_name="season")
     greeting_font, greeting_lines = fit_lines(
         mdraw,
         copy.greeting,
@@ -405,7 +438,9 @@ def render_keepsake_overlay_png(
         weight=500,
         max_width=inner_max_w,
         max_lines=1,
+        field_name="greeting",
     )
+    verify_font_glyphs(greeting_font, copy.greeting, field_name="greeting")
     recipient_font, recipient_lines = fit_lines(
         mdraw,
         copy.recipient,
@@ -414,8 +449,10 @@ def render_keepsake_overlay_png(
         min_size=46,
         weight=600,
         max_width=inner_max_w,
-        max_lines=2,
+        max_lines=3,
+        field_name="recipient",
     )
+    verify_font_glyphs(recipient_font, copy.recipient, field_name="recipient")
     msg_font = None
     msg_lines: list[str] = []
     if copy.message:
@@ -427,8 +464,10 @@ def render_keepsake_overlay_png(
             min_size=36,
             weight=600,
             max_width=inner_max_w - 8,
-            max_lines=3,
+            max_lines=4,
+            field_name="message",
         )
+        verify_font_glyphs(msg_font, copy.message, field_name="message")
 
     sender_font, sender_lines = fit_lines(
         mdraw,
@@ -438,8 +477,10 @@ def render_keepsake_overlay_png(
         min_size=34,
         weight=600,
         max_width=inner_max_w - (44 if copy.sender_heart else 0),
-        max_lines=2,
+        max_lines=3,
+        field_name="sender",
     )
+    verify_font_glyphs(sender_font, copy.sender, field_name="sender")
     footer_font = load_font(sans_reg, 20, weight=500)
 
     # Compute vertical layout dynamically so even max-length copy fits cleanly ABOVE the tree star (y~780)

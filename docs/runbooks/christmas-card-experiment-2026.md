@@ -38,7 +38,7 @@ Before enabling live payments, production deployment, or public promotion on `ac
    - **Customer receipt emails (currently OFF):** `acct_1UIz7aJkJR6ftNd6 -> Settings -> Business -> Customer emails -> Payments` -> toggle ON **Successful payments** and **Refunds**.
 3. **Create Live `$9.99` Payment Link on `acct_1UIz7aJkJR6ftNd6`:**
    - Fastest zero-drift path: open Sandbox Payment Link `plink_1UnXZIJkJR6ftNd6cDDqCbXX` -> `More options (...)` -> **Copy to livemode**, then optionally set After payment redirect to `https://www.orionaimedia.com/christmas-card/thanks`.
-   - Or run `scripts/create-stripe-payment-link.sh --live-confirmed --redirect-url https://www.orionaimedia.com/christmas-card/thanks` (authed to `acct_1UIz7aJkJR6ftNd6`).
+   - Or run `bash scripts/create-stripe-payment-link.sh --live-confirmed --redirect-url https://www.orionaimedia.com/christmas-card/thanks` (authed to `acct_1UIz7aJkJR6ftNd6`).
    - Record the live `plink_...` ID and `https://buy.stripe.com/<live_id>` URL.
 
 ---
@@ -63,31 +63,38 @@ Before enabling live payments, production deployment, or public promotion on `ac
 ## 3. Manual Order Reconciliation & Customer Delivery
 
 ### Reconciliation (Check Morning + Evening + On Every Payment Alert)
-- **Dashboard UI:** `acct_1UIz7aJkJR6ftNd6 -> Checkout -> Payment links -> <live link> -> Payments and analytics -> Recent payments`. Click each payment to read customer email, `Recipient name(s)`, `From`, `Short personal message`, and `client_reference_id` (`xmas2026_<src>`).
-- **Workbench Shell / CLI check:**
+- **Dashboard UI:** `acct_1UIz7aJkJR6ftNd6 -> Checkout -> Payment links -> <live link> -> Payments and analytics -> Recent payments`. Click each payment to read customer email, `Recipient name(s)`, `From`, `Short personal message`, exact payment settlement timestamp, and `client_reference_id` (`xmas2026_<src>`).
+- **Paginated CLI check (follows `starting_after` across ALL pages until `has_more` is false):**
   ```bash
-  stripe checkout sessions list --live -d "payment_link=<LIVE_PLINK_ID>" -d "limit=100"
+  bash scripts/close-christmas-card-sales.sh --payment-link <LIVE_PLINK_ID> --list-only --live-confirmed
   ```
 - Reconcile every `payment_status: paid` session into `/home/orion/work/oam-christmas-card-experiment/EXPERIMENT-PACK.md` Section 4 ledger (order ID, source, fulfillment seconds, Drive `file_id` + `permission_id`, delivery timestamp, gross/net USD).
 
 ### Rendering & Private Delivery (~3 Minutes Total per Order)
-1. Render BOTH the **1080p60 HD master** (~42 MB, `h264 High L4.2`, `yuv420p`, `AAC-LC 44.1kHz`, `+faststart`) and the **mobile forwarding MP4** (~4.3 MB, 540x960 @ 30fps, fits Gmail 25 MB & WhatsApp 16 MB limits):
+1. Save the buyer's Stripe custom fields to a private JSON file (never paste untrusted buyer text into double-quoted Bash arguments) and render BOTH the **1080p60 HD master** (~42 MB, `h264 High L4.2`, `yuv420p`, `AAC-LC 44.1kHz`, `+faststart`) and the **mobile forwarding MP4** (~4.4 MB, 540x960 @ 30fps, fits Gmail 25 MB & WhatsApp 16 MB limits):
    ```bash
    ORDER_ID="ord-20261217-001"
+   ORDER_JSON="/home/orion/work/oam-christmas-card-experiment/orders/${ORDER_ID}.json"
+   # Write ORDER_JSON using a JSON serializer or single-quoted heredoc (never double-quoted Bash args)
+   cat <<'EOF' > "$ORDER_JSON"
+   {
+     "recipient": "Maya & Theo!",
+     "sender": "With love, Aunt Clara & Sam ❤️",
+     "message": "May your home glow with warmth, music, and Christmas wonder."
+   }
+   EOF
    python3 scripts/personalize_christmas_card.py \
-     --recipient "<RECIPIENT>" \
-     --sender "<SENDER>" \
-     --message "<OPTIONAL_MESSAGE>" \
+     --from-json "$ORDER_JSON" \
      --output "/home/orion/work/oam-christmas-card-experiment/orders/${ORDER_ID}-hd1080p60.mp4" \
      --web-output "/home/orion/work/oam-christmas-card-experiment/orders/${ORDER_ID}-mobile.mp4" \
      --poster-output "/home/orion/work/oam-christmas-card-experiment/orders/${ORDER_ID}-qa.png"
    ```
 2. Visually check `${ORDER_ID}-qa.png` for spelling, line wrap, and heart rendering.
 3. Upload `${ORDER_ID}-hd1080p60.mp4` into Google Drive folder `OAM-Christmas-Card-2026-Orders` via `gdrive mutate upload`:
-   - **Gmail buyer:** share privately (`gdrive mutate share <FILE_ID> --email <BUYER_EMAIL> --role reader --notify=false`).
-   - **Non-Google buyer (iCloud, Yahoo, Outlook):** share via unlisted link (`gdrive mutate share <FILE_ID> --type anyone --role reader --allow-file-discovery=false`) so iPhone/Android buyers download in one tap without a Google sign-in wall. Direct download link: `https://drive.google.com/uc?export=download&id=<FILE_ID>` (42 MB is under Google Drive's 100 MB scan interstitial); browser view link: `https://drive.google.com/file/d/<FILE_ID>/view`.
+   - **Google-account buyer:** share privately (`gdrive mutate share <FILE_ID> --email <BUYER_EMAIL> --role reader --notify=false`).
+   - **Non-Google buyer (iCloud, Yahoo, Outlook):** share via unlisted link (`gdrive mutate share <FILE_ID> --type anyone --role reader --allow-file-discovery=false`, disclosed before checkout as an unlisted link accessible to anyone holding the URL until revoked on January 31, 2027). Direct download link: `https://drive.google.com/uc?export=download&id=<FILE_ID>`; browser view link: `https://drive.google.com/file/d/<FILE_ID>/view`.
    - Record `<FILE_ID>` and `<PERMISSION_ID>` from `gdrive readonly permissions <FILE_ID> --json` in the order ledger.
-4. Send delivery email from `hello@orionaimedia.com` (live DKIM/SPF verified) containing:
+4. Send delivery email from Gmail Web selecting the verified `hello@orionaimedia.com` Send-As alias (live DKIM/SPF verified) containing:
    - The private HD download link (stating link remains active through **January 31, 2027**).
    - `${ORDER_ID}-mobile.mp4` (4.3 MB) attached directly so the buyer can save to Photos and text/AirDrop/WhatsApp immediately.
    - Free typo re-render & support line (`hello@orionaimedia.com`).
@@ -115,15 +122,14 @@ At **Thursday, December 24, 2026 at 12:00 PM PT (20:00 UTC)**:
 2. **Stripe layer (required so bookmarked or direct `buy.stripe.com` links cannot accept orders):**
    - Deactivate the live Payment Link directly in Stripe Dashboard (`Checkout -> Payment links -> <live link> -> More options (...) -> Deactivate`), **or** run:
      ```bash
-     scripts/close-christmas-card-sales.sh --payment-link <LIVE_PLINK_ID> --live-confirmed
+     bash scripts/close-christmas-card-sales.sh --payment-link <LIVE_PLINK_ID> --live-confirmed
      ```
    - Verify direct visit to `https://buy.stripe.com/<live_id>` shows Stripe's inactive/unavailable screen.
 3. **Outstanding in-flight sessions & late payments:**
    - Stripe Payment Link deactivation blocks *new* checkout sessions immediately, but a buyer who opened checkout at 11:55 AM PT may still submit payment on that open session for up to 24 hours unless expired.
-   - Run `scripts/close-christmas-card-sales.sh` (step 2 lists all `status: open` and `status: complete` sessions).
+   - `bash scripts/close-christmas-card-sales.sh` paginates ALL pages of `status: open` and `status: complete` sessions with `payment_intent` timestamps.
    - For any `status: open` session still unpaid at 12:15 PM PT: expire it (`stripe checkout sessions expire <cs_live_...> --live`).
-   - For any late `payment_status: paid` session completed between **12:00 PM - 12:30 PM PT**: fulfill before **4:00 PM PT** if capacity permits.
-   - For any late payment received after feasible Christmas Eve fulfillment (after 12:30 PM PT): issue an immediate **100% refund** in Stripe Dashboard (`Transactions -> Payment -> Refund`) and email the buyer from `hello@orionaimedia.com` apologizing that the noon PT Christmas Eve cutoff passed and confirming the full refund.
+   - For any paid session near the noon PT cutoff, check the exact charge settlement timestamp in Stripe Dashboard (`Payments`) before deciding: fulfill paid orders completed between **12:00 PM - 12:30 PM PT** before **4:00 PM PT** if capacity permits; issue an immediate **100% refund** in Stripe Dashboard (`Transactions -> Payment -> Refund`) and email the buyer from `hello@orionaimedia.com` for any late payment after feasible Christmas Eve fulfillment (after 12:30 PM PT).
 
 ---
 
@@ -132,6 +138,7 @@ At **Thursday, December 24, 2026 at 12:00 PM PT (20:00 UTC)**:
 If a defect, pricing error, or fulfillment overload occurs at any point:
 
 1. **Immediate payment stop (<15 seconds):** Deactivate the live Stripe Payment Link (`More options -> Deactivate` or `stripe payment_links update <LIVE_PLINK_ID> --live -d active=false`).
+1a. **Expire open sessions (<2 minutes):** Paginate all sessions with `bash scripts/close-christmas-card-sales.sh --payment-link <LIVE_PLINK_ID> --list-only --live-confirmed`, expire every unpaid `status: open` session (`stripe checkout sessions expire <cs_live_...> --live`), and reconcile every `status: complete` / `payment_status: paid` session before closing rollback.
 2. **Immediate web checkout stop (<30 seconds):** Remove `STRIPE_CHRISTMAS_CARD_PAYMENT_LINK` from Vercel `oam-web` Production (`vercel env rm STRIPE_CHRISTMAS_CARD_PAYMENT_LINK production`) and redeploy, which switches `/christmas-card` cleanly to fail-closed `"Opening Soon"` / unavailable state.
 3. **Full code rollback (<2 minutes):** Revert the experiment PR merge commit on `main` (`git revert <merge_sha> && git push origin main`) and verify `https://www.orionaimedia.com/christmas-card` returns `404` while `/` and `/privacy` remain `200`.
-4. **Customer safety:** Reconcile `stripe checkout sessions list --live -d "payment_link=<LIVE_PLINK_ID>"` to fulfill or refund every already-paid order.
+4. **Customer safety:** Fulfill or issue a 100% Stripe refund for every paid session returned by step 1a.

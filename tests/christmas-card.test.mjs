@@ -14,12 +14,16 @@ import {
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-test('sanitizeTrafficSource strips untrusted chars and defaults to direct', () => {
+test('sanitizeTrafficSource enforces fixed allowlist and maps arbitrary handles/PII to direct', () => {
     assert.equal(sanitizeTrafficSource(undefined), 'direct');
     assert.equal(sanitizeTrafficSource(''), 'direct');
-    assert.equal(sanitizeTrafficSource('IG_Reel-Day4'), 'ig_reel-day4');
-    assert.equal(sanitizeTrafficSource('tiktok?foo=bar&x=<script>'), 'tiktokfoobarxscript');
-    assert.equal(sanitizeTrafficSource('a'.repeat(40)), 'a'.repeat(24));
+    assert.equal(sanitizeTrafficSource('IG'), 'ig');
+    assert.equal(sanitizeTrafficSource('ig_story'), 'ig_story');
+    assert.equal(sanitizeTrafficSource('YT'), 'yt');
+    assert.equal(sanitizeTrafficSource('tiktok'), 'tiktok');
+    assert.equal(sanitizeTrafficSource('@personal_handle'), 'direct');
+    assert.equal(sanitizeTrafficSource('tiktok?foo=bar&x=<script>'), 'direct');
+    assert.equal(sanitizeTrafficSource('a'.repeat(40)), 'direct');
 });
 
 test('parseStripePaymentLink enforces https://buy.stripe.com fail-closed', () => {
@@ -41,9 +45,11 @@ test('parseStripePaymentLink enforces https://buy.stripe.com fail-closed', () =>
     });
 });
 
-test('buildStripeCheckoutRedirect appends sanitized client_reference_id', () => {
-    const out = buildStripeCheckoutRedirect('https://buy.stripe.com/test_abc12345', 'IG_Day4!');
-    assert.equal(out, 'https://buy.stripe.com/test_abc12345?client_reference_id=xmas2026_ig_day4');
+test('buildStripeCheckoutRedirect appends allowlisted client_reference_id', () => {
+    const out = buildStripeCheckoutRedirect('https://buy.stripe.com/test_abc12345', 'IG');
+    assert.equal(out, 'https://buy.stripe.com/test_abc12345?client_reference_id=xmas2026_ig');
+    const fallback = buildStripeCheckoutRedirect('https://buy.stripe.com/test_abc12345', 'unknown_handle');
+    assert.equal(fallback, 'https://buy.stripe.com/test_abc12345?client_reference_id=xmas2026_direct');
     assert.throws(() => buildStripeCheckoutRedirect('https://not-stripe.example/pay', 'ig'));
 });
 

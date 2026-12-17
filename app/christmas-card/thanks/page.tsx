@@ -23,13 +23,13 @@ export default function ChristmasCardThanksPage() {
             </header>
 
             <section className="portal mx-auto mt-8 max-w-2xl rounded-b-2xl rounded-t-[56px] border border-gold/40 px-6 py-10 text-center sm:px-10">
-                <p className="text-xs font-semibold uppercase tracking-[0.28em] text-gold">Order Confirmed</p>
+                <p className="text-xs font-semibold uppercase tracking-[0.28em] text-gold">After Checkout</p>
                 <h1 className="wordmark mt-3 font-serif text-4xl font-semibold sm:text-5xl">
-                    Your keepsake film is in production.
+                    Thank you for your order.
                 </h1>
                 <p className="mx-auto mt-4 max-w-xl text-base leading-relaxed text-cream">
-                    Thank you for ordering a personalized Jingle Bells Village Christmas card. We are rendering your
-                    1080p60 HD keepsake using the names and message you entered at Stripe Checkout.
+                    Once your Stripe Checkout payment completes (confirmed by your Stripe email receipt), we render
+                    your 1080p60 HD keepsake using the names and message you entered at checkout.
                 </p>
 
                 <div className="mt-8 space-y-4 rounded-xl border border-gold/25 bg-[#09122B]/90 p-5 text-left text-sm leading-relaxed text-cream">
@@ -38,8 +38,8 @@ export default function ChristmasCardThanksPage() {
                         <ul className="mt-2 space-y-2 text-[#D2C9AF]">
                             <li>
                                 <strong className="text-cream">1. Delivery within 12 hours:</strong> Your email will
-                                include both a private 1080p60 HD download link (active through January 31, 2027) and an
-                                attached mobile-ready MP4 for instant sharing.
+                                include both an unlisted 1080p60 HD download link (active through January 31, 2027) and
+                                an attached mobile-ready MP4 for instant sharing.
                             </li>
                             <li>
                                 <strong className="text-cream">2. Christmas Eve cutoff:</strong> Orders placed before{' '}

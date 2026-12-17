@@ -5,11 +5,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 from personalize_christmas_card import (
     DEFAULT_FONT_DIR,
     build_card_copy,
+    fit_lines,
+    measure_text,
     render_keepsake_overlay_png,
     sanitize_text,
 )
@@ -89,6 +91,61 @@ class TestSafeTextHandling(unittest.TestCase):
                 with Image.open(out_png) as im:
                     self.assertEqual(im.size, (1080, 1920))
                     self.assertEqual(im.mode, "RGBA")
+
+    def test_preserves_all_characters_and_width_bounds_on_wide_inputs(self) -> None:
+        if not DEFAULT_FONT_DIR.exists():
+            self.skipTest("OFL fonts not staged")
+        serif_reg = DEFAULT_FONT_DIR / "CormorantGaramond-Regular.ttf"
+        serif_ital = DEFAULT_FONT_DIR / "CormorantGaramond-Italic.ttf"
+        draw = ImageDraw.Draw(Image.new("RGBA", (1080, 1920), (0, 0, 0, 0)))
+
+        # Oversized word after flush ("A " + "W"*58) and 60 consecutive wide letters ("W"*60)
+        for wide_rec in ("A " + "W" * 58, "W" * 60):
+            font, lines = fit_lines(
+                draw,
+                wide_rec,
+                serif_reg,
+                start_size=82,
+                min_size=46,
+                weight=600,
+                max_width=840,
+                max_lines=3,
+                field_name="recipient",
+            )
+            self.assertLessEqual(len(lines), 3)
+            for ln in lines:
+                self.assertLessEqual(measure_text(draw, ln, font)[0], 840)
+            self.assertEqual("".join(lines).replace(" ", ""), wide_rec.replace(" ", ""))
+
+        # Wide ALL-CAPS 138-char message preserves every single word without silent truncation
+        wide_msg = (
+            "WISHING EVERY SINGLE ONE OF YOU A WONDERFUL HOLIDAY SEASON FILLED WITH MUSIC, "
+            "WARMTH, LAUGHTER, AND JOYFUL MEMORIES THIS CHRISTMAS TOGETHER."
+        )
+        font, lines = fit_lines(
+            draw,
+            wide_msg,
+            serif_ital,
+            start_size=48,
+            min_size=36,
+            weight=600,
+            max_width=832,
+            max_lines=4,
+            field_name="message",
+        )
+        self.assertLessEqual(len(lines), 4)
+        for ln in lines:
+            self.assertLessEqual(measure_text(draw, ln, font)[0], 832)
+        self.assertEqual(" ".join(lines), wide_msg)
+
+    def test_rejects_unsupported_non_latin_scripts_fail_closed(self) -> None:
+        if not DEFAULT_FONT_DIR.exists():
+            self.skipTest("OFL fonts not staged")
+        with tempfile.TemporaryDirectory() as tmp:
+            for sample in ("新年快乐", "عيد ميلاد مجيد"):
+                copy = build_card_copy(recipient=sample, sender="Aunt Clara")
+                with self.assertRaises(ValueError):
+                    render_keepsake_overlay_png(copy, Path(tmp) / "bad.png", font_dir=DEFAULT_FONT_DIR)
 
 
 if __name__ == "__main__":

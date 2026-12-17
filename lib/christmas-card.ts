@@ -9,17 +9,27 @@ export const ORDER_CUTOFF_LABEL = 'Thursday, December 24, 2026 at 12:00 PM PT (3
 export const CHRISTMAS_EVE_DELIVERY_LABEL = '4:00 PM PT (7:00 PM ET) on December 24';
 export const ORDER_CUTOFF_UTC_MS = Date.parse('2026-12-24T20:00:00Z');
 
-const SOURCE_RE = /[^a-z0-9_-]/g;
+const ALLOWED_TRAFFIC_SOURCES = new Set([
+    'direct',
+    'ig',
+    'ig_story',
+    'yt',
+    'tiktok',
+    'x',
+    'smoke',
+    'launch_smoke',
+    'test_e2e'
+]);
 
 /**
- * Normalize an organic source tag (for example ig, yt, tiktok, direct).
- * Keeps zero-PII alphanumeric tokens only so logs and Stripe client_reference_id stay clean.
+ * Normalize an organic campaign tag against a fixed allowlist.
+ * Arbitrary query values or handles are mapped to "direct" so zero PII ever enters logs or Stripe.
  */
 export function sanitizeTrafficSource(raw: string | string[] | null | undefined): string {
     const value = Array.isArray(raw) ? raw[0] : raw;
     if (!value || typeof value !== 'string') return 'direct';
-    const cleaned = value.trim().toLowerCase().replace(SOURCE_RE, '').slice(0, 24);
-    return cleaned || 'direct';
+    const normalized = value.trim().toLowerCase();
+    return ALLOWED_TRAFFIC_SOURCES.has(normalized) ? normalized : 'direct';
 }
 
 /**
