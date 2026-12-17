@@ -14,9 +14,9 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-const PAGE_TITLE = 'Personalized Christmas Card Film';
+const PAGE_TITLE = 'Send a Little Christmas Magic';
 const PAGE_DESCRIPTION =
-    'A miniature musical Christmas film made for someone you love. Custom recipient names, personal message, and sender signature in 1080p60 HD.';
+    'A miniature Christmas village comes to life to the sound of Jingle Bells, ending with a personal message from you to someone you love.';
 
 export const metadata: Metadata = {
     title: PAGE_TITLE,
@@ -70,16 +70,16 @@ export default async function ChristmasCardPage({ searchParams }: PageProps) {
     );
 
     return (
-        <main className="sky min-h-screen px-4 pb-12 pt-8 sm:px-8">
-            <header className="mx-auto flex max-w-5xl items-center justify-between gap-4 border-b border-gold/20 pb-4">
+        <main className="sky min-h-screen px-4 pb-12 pt-5 sm:px-8 sm:pt-8">
+            <header className="mx-auto flex max-w-5xl items-center justify-between gap-3 border-b border-gold/20 pb-3 sm:pb-4">
                 <Link
                     href="/"
-                    className="inline-flex min-h-[44px] items-center gap-2.5 text-xs uppercase tracking-[0.2em] text-gold hover:text-gold-light"
+                    className="inline-flex min-h-[44px] items-center gap-2 text-xs uppercase tracking-[0.18em] text-gold hover:text-gold-light"
                 >
-                    <img src="/crest.svg" alt="" width={30} height={30} />
+                    <img src="/crest.svg" alt="" width={28} height={28} />
                     <span>Orion Ascend Media</span>
                 </Link>
-                <span className="rounded-full border border-gold/35 bg-[#09122B]/80 px-3 py-1.5 text-[11px] font-medium uppercase tracking-[0.18em] text-gold-light">
+                <span className="shrink-0 rounded-full border border-gold/35 bg-[#09122B]/80 px-3 py-1 text-[11px] font-medium uppercase tracking-[0.16em] text-gold-light">
                     Christmas 2026
                 </span>
             </header>
@@ -87,7 +87,7 @@ export default async function ChristmasCardPage({ searchParams }: PageProps) {
             {paymentConfig?.isTestMode && (
                 <div
                     role="status"
-                    className="mx-auto mt-5 max-w-5xl rounded-xl border border-gold/50 bg-[#09122B] px-4 py-3 text-center text-xs font-medium text-gold-light"
+                    className="mx-auto mt-3 max-w-5xl rounded-xl border border-gold/50 bg-[#09122B] px-3 py-2 text-center text-xs font-medium text-gold-light sm:mt-5 sm:px-4 sm:py-3"
                 >
                     TEST MODE PREVIEW: Checkout uses Stripe Test Mode. No real charge will be made until live payments
                     are approved.
@@ -97,7 +97,7 @@ export default async function ChristmasCardPage({ searchParams }: PageProps) {
             {statusParam === 'unavailable' && !closed && (
                 <div
                     role="status"
-                    className="mx-auto mt-5 max-w-5xl rounded-xl border border-gold/40 bg-[#09122B] px-4 py-3 text-center text-sm text-cream"
+                    className="mx-auto mt-4 max-w-5xl rounded-xl border border-gold/40 bg-[#09122B] px-4 py-3 text-center text-sm text-cream"
                 >
                     Checkout is temporarily paused while we prepare the next release. Email{' '}
                     <a href={`mailto:${SUPPORT_EMAIL}`} className="text-gold-light underline underline-offset-4">
@@ -107,27 +107,36 @@ export default async function ChristmasCardPage({ searchParams }: PageProps) {
                 </div>
             )}
 
-            {/* Hero Section: Mobile-first single column, desktop asymmetric split */}
-            <section className="mx-auto mt-8 grid max-w-5xl items-center gap-10 lg:grid-cols-[1.15fr_0.85fr]">
-                <div className="text-center lg:text-left">
-                    <p className="text-xs font-semibold uppercase tracking-[0.3em] text-gold">
+            {/* Hero: Mobile surfaces the film immediately under the headline; desktop uses asymmetric 2-col split */}
+            <section className="mx-auto mt-5 grid max-w-5xl items-center gap-5 sm:mt-8 lg:grid-cols-[1.1fr_0.9fr] lg:gap-10">
+                <div className="text-center lg:col-start-1 lg:row-start-1 lg:self-end lg:text-left">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.26em] text-gold">
                         Jingle Bells Village Edition
                     </p>
-                    <h1 className="wordmark mt-3 font-serif text-4xl font-semibold leading-[1.08] sm:text-5xl lg:text-[54px]">
-                        A miniature musical film, made for someone you love.
+                    <h1 className="wordmark mt-2 font-serif text-3xl font-semibold leading-[1.08] sm:text-5xl lg:text-[54px]">
+                        Send a little Christmas magic.
                     </h1>
-                    <p className="mx-auto mt-5 max-w-xl text-base leading-relaxed text-cream lg:mx-0">
-                        Watch glowing chimes light up an alpine village house by house to Jingle Bells, culminating in a
-                        bespoke keepsake card bearing their names, your message, and your signature.
+                    <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-cream sm:mt-4 sm:text-base lg:mx-0">
+                        A miniature Christmas village comes to life to the sound of Jingle Bells, ending with a personal
+                        message from you to someone you love.
                     </p>
+                </div>
 
-                    <div className="mt-7 flex flex-col items-center gap-3 sm:flex-row sm:justify-center lg:justify-start">
+                <div className="lg:col-start-2 lg:row-span-2 lg:row-start-1">
+                    <SampleFilmPlayer
+                        src="/christmas-card/jingle-bells-sample.mp4"
+                        poster="/christmas-card/video-poster.jpg"
+                    />
+                </div>
+
+                <div className="text-center lg:col-start-1 lg:row-start-2 lg:self-start lg:text-left">
+                    <div className="flex flex-col items-center gap-3 sm:flex-row sm:justify-center lg:justify-start">
                         {checkoutAvailable ? (
                             <a
                                 href={checkoutHref}
-                                className="inline-flex min-h-[52px] w-full items-center justify-center rounded-full bg-gold-light px-8 text-base font-semibold text-midnight shadow-[0_12px_36px_rgba(253,215,139,0.22)] transition hover:bg-cream sm:w-auto"
+                                className="inline-flex min-h-[52px] w-full items-center justify-center rounded-full bg-gold-light px-7 text-base font-semibold text-midnight shadow-[0_12px_36px_rgba(253,215,139,0.22)] transition hover:bg-cream sm:w-auto"
                             >
-                                Personalize Your Card - {CARD_PRICE_DISPLAY}
+                                Create your Christmas card · {CARD_PRICE_DISPLAY}
                             </a>
                         ) : (
                             <span className="inline-flex min-h-[52px] w-full items-center justify-center rounded-full border border-gold/35 bg-[#09122B] px-8 text-sm font-semibold text-gold-light sm:w-auto">
@@ -142,7 +151,7 @@ export default async function ChristmasCardPage({ searchParams }: PageProps) {
                         </a>
                     </div>
 
-                    <dl className="mt-7 grid grid-cols-3 gap-3 border-t border-gold/20 pt-5 text-left text-xs">
+                    <dl className="mt-6 grid grid-cols-3 gap-3 border-t border-gold/20 pt-4 text-left text-xs">
                         <div>
                             <dt className="uppercase tracking-[0.14em] text-gold">Format</dt>
                             <dd className="mt-1 font-medium text-cream">1080p60 HD + Mobile MP4</dd>
@@ -158,24 +167,18 @@ export default async function ChristmasCardPage({ searchParams }: PageProps) {
                     </dl>
                     <p className="mt-3 text-xs leading-relaxed text-[#D2C9AF]">
                         Secure checkout via Stripe. Orion Ascend Media is a brand of Orion Apex Capital LLC; Stripe
-                        Checkout and your card statement display <strong className="text-cream">ORION APEX CAPITAL</strong>.
+                        Checkout and your card statement display{' '}
+                        <strong className="text-cream">ORION APEX CAPITAL</strong>.
                     </p>
-                </div>
-
-                <div>
-                    <SampleFilmPlayer
-                        src="/christmas-card/jingle-bells-sample.mp4"
-                        poster="/christmas-card/video-poster.jpg"
-                    />
                 </div>
             </section>
 
             {/* How It Works */}
-            <section aria-labelledby="how-it-works-heading" className="mx-auto mt-16 max-w-5xl">
+            <section aria-labelledby="how-it-works-heading" className="mx-auto mt-14 max-w-5xl sm:mt-16">
                 <div className="text-center">
                     <p className="text-xs font-semibold uppercase tracking-[0.28em] text-gold">Three Simple Steps</p>
                     <h2 id="how-it-works-heading" className="mt-2 font-serif text-3xl font-semibold text-gold-light sm:text-4xl">
-                        Ready to send in minutes, made to keep forever
+                        How your keepsake is made
                     </h2>
                 </div>
 
@@ -203,11 +206,11 @@ export default async function ChristmasCardPage({ searchParams }: PageProps) {
                     <li className="portal rounded-2xl border border-gold/30 p-6">
                         <p className="text-xs font-semibold uppercase tracking-[0.24em] text-gold">Step 3</p>
                         <h3 className="mt-2 font-serif text-2xl font-semibold text-gold-light">
-                            Text, AirDrop, or save forever
+                            Delivered by email within 12 hours
                         </h3>
                         <p className="mt-2 text-sm leading-relaxed text-[#D2C9AF]">
-                            Within 12 hours, your downloadable MP4 arrives by email, ready to drop straight into
-                            iMessage, WhatsApp, or a holiday family chat.
+                            You receive both a private 1080p60 HD download link and an attached mobile-ready MP4 ready
+                            to drop straight into iMessage, WhatsApp, or AirDrop.
                         </p>
                     </li>
                 </ol>
@@ -217,12 +220,12 @@ export default async function ChristmasCardPage({ searchParams }: PageProps) {
             <section
                 id="keepsake-preview"
                 aria-labelledby="keepsake-preview-heading"
-                className="mx-auto mt-16 grid max-w-5xl items-center gap-8 rounded-2xl border border-gold/30 bg-[#09122B]/85 p-6 sm:p-10 md:grid-cols-[0.82fr_1.18fr]"
+                className="mx-auto mt-14 grid max-w-5xl items-center gap-8 rounded-2xl border border-gold/30 bg-[#09122B]/85 p-6 sm:mt-16 sm:p-10 md:grid-cols-[0.82fr_1.18fr]"
             >
                 <div className="mx-auto w-full max-w-[290px]">
                     <img
-                        src="/christmas-card/niko-kyrie-keepsake.jpg"
-                        alt="Example closing keepsake frame reading Merry Christmas, Niko and Kyrie, May your home glow with warmth, music, and Christmas wonder, With love, Uncle Dan and Eli"
+                        src="/christmas-card/maya-theo-keepsake.jpg"
+                        alt="Example closing keepsake frame reading Merry Christmas, Maya and Theo, May your home glow with warmth, music, and Christmas wonder, With love, Aunt Clara and Sam"
                         width={720}
                         height={1280}
                         className="aspect-[9/16] w-full rounded-xl border border-gold/40 object-cover shadow-[0_20px_60px_rgba(5,10,31,0.75)]"
@@ -242,11 +245,11 @@ export default async function ChristmasCardPage({ searchParams }: PageProps) {
                     <ul className="mt-5 space-y-2.5 text-sm text-[#D2C9AF]">
                         <li>
                             <strong className="text-cream">Recipient line:</strong> Up to 60 characters (for example,
-                            &ldquo;Niko &amp; Kyrie!&rdquo; or &ldquo;Mom &amp; Dad&rdquo;)
+                            &ldquo;Maya &amp; Theo!&rdquo; or &ldquo;Mom &amp; Dad&rdquo;)
                         </li>
                         <li>
                             <strong className="text-cream">Personal note (optional):</strong> Up to 140 characters,
-                            elegantly centered and wrapped
+                            elegantly centered and held on screen so it is easy to read
                         </li>
                         <li>
                             <strong className="text-cream">Sender signature:</strong> Up to 60 characters (supports a
@@ -264,7 +267,7 @@ export default async function ChristmasCardPage({ searchParams }: PageProps) {
                                 href={checkoutHref}
                                 className="inline-flex min-h-[48px] items-center justify-center rounded-full bg-gold-light px-7 text-sm font-semibold text-midnight hover:bg-cream"
                             >
-                                Order Your Personalized Card - {CARD_PRICE_DISPLAY}
+                                Create your Christmas card · {CARD_PRICE_DISPLAY}
                             </a>
                         </div>
                     )}
@@ -272,7 +275,7 @@ export default async function ChristmasCardPage({ searchParams }: PageProps) {
             </section>
 
             {/* Delivery Cutoff, Guarantee & Support */}
-            <section aria-labelledby="delivery-details-heading" className="mx-auto mt-16 max-w-5xl">
+            <section aria-labelledby="delivery-details-heading" className="mx-auto mt-14 max-w-5xl sm:mt-16">
                 <div className="rounded-2xl border border-gold/25 bg-[#0B1633]/80 p-6 sm:p-8">
                     <h2 id="delivery-details-heading" className="font-serif text-3xl font-semibold text-gold-light">
                         Delivery, cutoff, and support

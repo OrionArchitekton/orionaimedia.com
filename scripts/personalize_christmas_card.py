@@ -56,12 +56,13 @@ VIDEO_FPS = 60
 
 # Timing constants (seconds) tuned to Jingle Bells Village 34.0s master:
 # Tree ignites at 30.25s; chime shimmer settles around 32.4s.
+# Extended +2.0s hold (41.0s total) for unhurried closing dedication reading.
 MASTER_CUT_SEC = 33.80
-HOLD_EXTRA_SEC = 5.20
-TOTAL_SEC = MASTER_CUT_SEC + HOLD_EXTRA_SEC  # 39.00s total
+HOLD_EXTRA_SEC = 7.20
+TOTAL_SEC = MASTER_CUT_SEC + HOLD_EXTRA_SEC  # 41.00s total
 CARD_FADE_IN_START = 32.35
 CARD_FADE_IN_DUR = 1.05
-END_FADE_OUT_START = 37.90
+END_FADE_OUT_START = 39.90
 END_FADE_OUT_DUR = 1.10
 
 HEART_PATTERN = re.compile(r"(?:\u2764\ufe0f?|\u2665\ufe0f?|\U0001f496|\U0001f49b|\U0001f90d)")
@@ -389,17 +390,17 @@ def render_keepsake_overlay_png(
     scratch = Image.new("RGBA", (VIDEO_W, VIDEO_H), (0, 0, 0, 0))
     mdraw = ImageDraw.Draw(scratch)
 
-    card_left = 76
-    card_right = VIDEO_W - 76
+    card_left = 68
+    card_right = VIDEO_W - 68
     card_w = card_right - card_left
-    inner_max_w = card_w - 116
+    inner_max_w = card_w - 104
 
     season_font = load_font(sans_reg, 22, weight=600)
     greeting_font, greeting_lines = fit_lines(
         mdraw,
         copy.greeting,
         serif_ital,
-        start_size=56,
+        start_size=54,
         min_size=40,
         weight=500,
         max_width=inner_max_w,
@@ -409,8 +410,8 @@ def render_keepsake_overlay_png(
         mdraw,
         copy.recipient,
         serif_reg,
-        start_size=84,
-        min_size=50,
+        start_size=82,
+        min_size=46,
         weight=600,
         max_width=inner_max_w,
         max_lines=2,
@@ -422,10 +423,10 @@ def render_keepsake_overlay_png(
             mdraw,
             copy.message,
             serif_ital,
-            start_size=42,
-            min_size=32,
-            weight=500,
-            max_width=inner_max_w - 16,
+            start_size=48,
+            min_size=36,
+            weight=600,
+            max_width=inner_max_w - 8,
             max_lines=3,
         )
 
@@ -441,22 +442,22 @@ def render_keepsake_overlay_png(
     )
     footer_font = load_font(sans_reg, 20, weight=500)
 
-    # Compute vertical layout dynamically so the card floats cleanly ABOVE the tree's glowing star (y~780)
+    # Compute vertical layout dynamically so even max-length copy fits cleanly ABOVE the tree star (y~780)
     block_h = 0
-    block_h += 44  # top star ornament + gap
-    block_h += 38  # season eyebrow + gap
-    block_h += len(greeting_lines) * int(greeting_font.size * 1.14) + 6
-    block_h += len(recipient_lines) * int(recipient_font.size * 1.10) + 22
-    block_h += 28  # gold divider rule + diamond
+    block_h += 40  # top star ornament + gap
+    block_h += 34  # season eyebrow + gap
+    block_h += len(greeting_lines) * int(greeting_font.size * 1.12) + 4
+    block_h += len(recipient_lines) * int(recipient_font.size * 1.08) + 18
+    block_h += 24  # gold divider rule + diamond
     if msg_lines and msg_font is not None:
-        block_h += len(msg_lines) * int(msg_font.size * 1.26) + 24
-    block_h += len(sender_lines) * int(sender_font.size * 1.18) + 12
+        block_h += len(msg_lines) * int(msg_font.size * 1.24) + 20
+    block_h += len(sender_lines) * int(sender_font.size * 1.16) + 8
 
-    pad_top = 56
-    pad_bottom = 44
+    pad_top = 48
+    pad_bottom = 38
     card_h = block_h + pad_top + pad_bottom
-    # Anchor upper-sky pocket so the entire lit Christmas tree + Bethlehem star shine unobstructed below
-    card_top = max(84, min(140, int(748 - card_h)))
+    # Keep card_bottom safely above the glowing tree star (y~780) even at max 60/140/60 lengths
+    card_top = max(56, min(128, int(756 - card_h)))
     card_bottom = card_top + card_h
 
     # Frosted dark observatory glass card with arched top corners + double gold hairline border
@@ -464,16 +465,16 @@ def render_keepsake_overlay_png(
     cdraw = ImageDraw.Draw(card_layer)
     cdraw.rounded_rectangle(
         (card_left, card_top, card_right, card_bottom),
-        radius=54,
-        fill=(7, 14, 36, 224),
-        outline=(232, 180, 92, 195),
+        radius=52,
+        fill=(6, 12, 34, 236),
+        outline=(232, 180, 92, 205),
         width=3,
     )
     cdraw.rounded_rectangle(
         (card_left + 14, card_top + 14, card_right - 14, card_bottom - 14),
-        radius=42,
+        radius=40,
         fill=None,
-        outline=(253, 215, 139, 75),
+        outline=(253, 215, 139, 82),
         width=1,
     )
     img = Image.alpha_composite(img, card_layer)
@@ -489,11 +490,10 @@ def render_keepsake_overlay_png(
     star_glow = star_glow.filter(ImageFilter.GaussianBlur(radius=18))
     img = Image.alpha_composite(img, star_glow)
     draw = ImageDraw.Draw(img)
-    draw_eight_point_star(draw, cx, y, outer_r=22, inner_r=7, fill=(253, 215, 139, 255))
-    # Subtle side sparkles
-    draw_eight_point_star(draw, cx - 48, y + 3, outer_r=6, inner_r=2.2, fill=(232, 180, 92, 180))
-    draw_eight_point_star(draw, cx + 48, y + 3, outer_r=6, inner_r=2.2, fill=(232, 180, 92, 180))
-    y += 38
+    draw_eight_point_star(draw, cx, y, outer_r=21, inner_r=7, fill=(253, 215, 139, 255))
+    draw_eight_point_star(draw, cx - 46, y + 3, outer_r=6, inner_r=2.2, fill=(232, 180, 92, 180))
+    draw_eight_point_star(draw, cx + 46, y + 3, outer_r=6, inner_r=2.2, fill=(232, 180, 92, 180))
+    y += 35
 
     # Season eyebrow
     draw_tracked_centered(
@@ -502,10 +502,10 @@ def render_keepsake_overlay_png(
         cx,
         y,
         season_font,
-        fill=(*COLOR_GOLD, 240),
+        fill=(*COLOR_GOLD, 245),
         tracking=9,
     )
-    y += 38
+    y += 35
 
     # Greeting line ("Merry Christmas,")
     for line in greeting_lines:
@@ -517,10 +517,10 @@ def render_keepsake_overlay_png(
             greeting_font,
             fill=(*COLOR_GOLD_LIGHT, 255),
         )
-        y += int(greeting_font.size * 1.14)
-    y += 6
+        y += int(greeting_font.size * 1.12)
+    y += 4
 
-    # Recipient name(s) ("Niko & Kyrie!")
+    # Recipient name(s)
     for idx, line in enumerate(recipient_lines):
         tw, _ = measure_text(draw, line, recipient_font)
         extra = 40 if (copy.recipient_heart and idx == len(recipient_lines) - 1) else 0
@@ -540,29 +540,29 @@ def render_keepsake_overlay_png(
                 size=32,
                 fill=(*COLOR_HEART, 245),
             )
-        y += int(recipient_font.size * 1.10)
+        y += int(recipient_font.size * 1.08)
 
     # Gold hairline divider with center diamond
-    y += 18
+    y += 15
     draw = ImageDraw.Draw(img)
     rule_half = 165
     draw.line(
         [(cx - rule_half, y), (cx - 16, y)],
-        fill=(*COLOR_GOLD, 165),
+        fill=(*COLOR_GOLD, 175),
         width=2,
     )
     draw.line(
         [(cx + 16, y), (cx + rule_half, y)],
-        fill=(*COLOR_GOLD, 165),
+        fill=(*COLOR_GOLD, 175),
         width=2,
     )
     draw.polygon(
         [(cx, y - 5), (cx + 6, y), (cx, y + 5), (cx - 6, y)],
-        fill=(*COLOR_GOLD_LIGHT, 230),
+        fill=(*COLOR_GOLD_LIGHT, 235),
     )
-    y += 24
+    y += 20
 
-    # Optional personal message
+    # Optional personal message (higher contrast & weight for crisp mobile legibility)
     if msg_lines and msg_font is not None:
         for line in msg_lines:
             tw, _ = measure_text(draw, line, msg_font)
@@ -571,12 +571,13 @@ def render_keepsake_overlay_png(
                 (cx - tw / 2, y),
                 line,
                 msg_font,
-                fill=(*COLOR_CREAM, 235),
+                fill=(255, 248, 224, 252),
+                shadow_alpha=195,
             )
-            y += int(msg_font.size * 1.26)
-        y += 20
+            y += int(msg_font.size * 1.24)
+        y += 16
 
-    # Sender line ("With love, Uncle Dan & Eli")
+    # Sender line
     for idx, line in enumerate(sender_lines):
         tw, _ = measure_text(draw, line, sender_font)
         has_tail_heart = copy.sender_heart and idx == len(sender_lines) - 1
@@ -597,7 +598,7 @@ def render_keepsake_overlay_png(
                 size=26,
                 fill=(*COLOR_HEART, 245),
             )
-        y += int(sender_font.size * 1.18)
+        y += int(sender_font.size * 1.16)
 
     # Whisper-subtle brand signature at very bottom of frame
     draw = ImageDraw.Draw(img)
@@ -697,7 +698,7 @@ def render_personalized_video(
         shimmer_wav = tmp_dir / "shimmer_tail.wav"
 
         render_keepsake_overlay_png(copy, overlay_png, font_dir=font_dir)
-        synthesize_shimmer_tail_wav(shimmer_wav, duration_sec=6.2)
+        synthesize_shimmer_tail_wav(shimmer_wav, duration_sec=8.4)
 
         # Fixed filtergraph - ZERO customer text ever interpolated here!
         filter_complex = (

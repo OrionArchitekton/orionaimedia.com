@@ -96,7 +96,18 @@ Before enabling live payments, production deployment, or public promotion on `ac
 
 ---
 
-## 4. December 24 Noon PT Cutoff Procedure (Direct Stripe Deactivation + Late Orders)
+## 4. Operational Ownership, Christmas Eve Coverage & Cutoff Procedure
+
+### Assigned Responsibilities (Confirm Before Live Launch)
+
+| Responsibility | Primary Owner | Backup / Safeguard | Timing |
+|---|---|---|---|
+| Daily order fulfillment & customer support (`hello@orionaimedia.com`) | Dan (with OAM operator session running `personalize_christmas_card.py` in ~45s/order) | Dec 19-20 Astraeus hardware maint fallback: render on `hermes-01` or within 12-hr SLA post-reboot (never touches Atlas soak) | Dec 17-24, 2026 (within 12 hrs of purchase) |
+| Christmas Eve fulfillment coverage (Dec 24) | Dan (confirmed morning sweeps at 8:00 AM PT, 10:30 AM PT, 12:00 PM PT; final delivery by 4:00 PM PT) | Immediate full Stripe refund + apology email if capacity exceeded | Thu Dec 24, 2026, 8:00 AM - 4:00 PM PT |
+| Direct Stripe Payment Link deactivation (`active=false`) + late-session check | **Dan (primary)** via Stripe Dashboard `More options -> Deactivate` (or authorizes OAM session to run `scripts/close-christmas-card-sales.sh`) | Automatic web cutoff on `/christmas-card` and `/checkout` at `2026-12-24T20:00:00Z` | Thu Dec 24, 2026 at 12:00 PM PT (20:00 UTC) |
+| Private HD Drive link revocation (expiration cleanup) | **OAM operator session (with Dan Q1 closeout sign-off)** using logged `file_id` / `permission_id` rows in `EXPERIMENT-PACK.md` Section 4 | Verify owner-only permissions via `gdrive readonly permissions <FILE_ID>` | Sun Jan 31, 2027 |
+
+### December 24 Noon PT Cutoff Steps
 
 At **Thursday, December 24, 2026 at 12:00 PM PT (20:00 UTC)**:
 

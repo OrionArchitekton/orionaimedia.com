@@ -24,9 +24,9 @@ export default function SampleFilmPlayer({ src, poster, finaleStartSec = 31.5 }:
     }
 
     return (
-        <div className="mx-auto w-full max-w-[340px] sm:max-w-[360px]">
-            <div className="portal overflow-hidden rounded-b-2xl rounded-t-[56px] border border-gold/45 p-2.5 shadow-[0_24px_80px_rgba(5,10,31,0.75)]">
-                <div className="relative overflow-hidden rounded-b-xl rounded-t-[46px] bg-midnight">
+        <div className="mx-auto w-full max-w-[300px] sm:max-w-[340px] lg:max-w-[360px]">
+            <div className="portal overflow-hidden rounded-b-2xl rounded-t-[48px] border border-gold/45 p-2 shadow-[0_24px_80px_rgba(5,10,31,0.75)] sm:rounded-t-[56px] sm:p-2.5">
+                <div className="relative overflow-hidden rounded-b-xl rounded-t-[40px] bg-midnight sm:rounded-t-[46px]">
                     <video
                         ref={videoRef}
                         src={src}
@@ -34,13 +34,13 @@ export default function SampleFilmPlayer({ src, poster, finaleStartSec = 31.5 }:
                         controls
                         playsInline
                         preload="metadata"
-                        className="aspect-[9/16] w-full bg-midnight object-cover"
-                        aria-label="Sample personalized Jingle Bells Village Christmas card for Niko and Kyrie"
+                        className="aspect-[9/16] max-h-[54vh] w-full bg-midnight object-cover sm:max-h-none"
+                        aria-label="Sample personalized Jingle Bells Village Christmas card for Maya and Theo"
                     />
                 </div>
             </div>
 
-            <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+            <div className="mt-2.5 grid grid-cols-2 gap-2 text-xs">
                 <button
                     type="button"
                     onClick={() => playFrom(0, 'full')}
@@ -50,7 +50,7 @@ export default function SampleFilmPlayer({ src, poster, finaleStartSec = 31.5 }:
                             : 'border-gold/30 text-cream/85 hover:border-gold-light hover:text-gold-light'
                     }`}
                 >
-                    Watch full 39s film
+                    Watch full 41s film
                 </button>
                 <button
                     type="button"
@@ -65,7 +65,7 @@ export default function SampleFilmPlayer({ src, poster, finaleStartSec = 31.5 }:
                 </button>
             </div>
             <p className="mt-2 text-center text-xs leading-relaxed text-[#D2C9AF]">
-                Real sample rendered for &ldquo;Niko &amp; Kyrie&rdquo;. Turn sound on for the custom chimes.
+                Sample keepsake for &ldquo;Maya &amp; Theo&rdquo;. Turn sound on for the chimes.
             </p>
         </div>
     );

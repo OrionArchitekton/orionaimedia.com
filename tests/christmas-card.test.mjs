@@ -52,15 +52,16 @@ test('order window closes at Dec 24 2026 noon PT', () => {
     assert.equal(isOrderWindowClosed(ORDER_CUTOFF_UTC_MS), true);
 });
 
-test('christmas-card self-hosted media assets exist and page avoids forms/trackers/long-dashes', async () => {
+test('christmas-card self-hosted media assets exist and page avoids forms/trackers/long-dashes/private names', async () => {
     for (const rel of [
         'public/christmas-card/jingle-bells-sample.mp4',
         'public/christmas-card/video-poster.jpg',
-        'public/christmas-card/niko-kyrie-keepsake.jpg',
+        'public/christmas-card/maya-theo-keepsake.jpg',
         'public/christmas-card/og-christmas-card.png'
     ]) {
         assert(existsSync(path.join(REPO_ROOT, rel)), `missing asset: ${rel}`);
     }
+    assert(!existsSync(path.join(REPO_ROOT, 'public/christmas-card/niko-kyrie-keepsake.jpg')), 'private family sample must not remain in public/');
 
     for (const srcFile of [
         'app/christmas-card/page.tsx',
@@ -74,5 +75,7 @@ test('christmas-card self-hosted media assets exist and page avoids forms/tracke
         assert(!text.includes('<form'), `${srcFile} must not include a <form> element`);
         assert(!text.includes('<input'), `${srcFile} must not include an <input> element`);
         assert(!text.includes('From $'), `${srcFile} contains retired copy "From $"`);
+        assert(!/Niko|Kyrie/i.test(text), `${srcFile} must use fictional sample names`);
+        assert(!/ready to send in minutes/i.test(text), `${srcFile} must not conflict with 12-hour delivery SLA`);
     }
 });
