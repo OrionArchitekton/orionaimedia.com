@@ -45,6 +45,31 @@ if [[ -z "$PLINK_ID" || ! "$PLINK_ID" =~ ^plink_ ]]; then
   exit 2
 fi
 
+# Guard against STRIPE_API_KEY env var overriding requested test vs live mode
+if [[ -n "${STRIPE_API_KEY:-}" ]]; then
+  if [[ "$MODE" == "test" && ! "$STRIPE_API_KEY" =~ ^(sk|rk)_test_ ]]; then
+    echo "Error: STRIPE_API_KEY conflicts with TEST mode. Unset STRIPE_API_KEY or pass --live-confirmed." >&2
+    exit 2
+  fi
+  if [[ "$MODE" == "live" && ! "$STRIPE_API_KEY" =~ ^(sk|rk)_live_ ]]; then
+    echo "Error: STRIPE_API_KEY conflicts with LIVE mode. Unset STRIPE_API_KEY or use a live key." >&2
+    exit 2
+  fi
+fi
+
+# Verify Payment Link exists in the exact requested livemode before any mutation
+LINK_CHECK_JSON=$(stripe payment_links retrieve "$PLINK_ID" "${EXTRA_FLAGS[@]}")
+printf '%s' "$LINK_CHECK_JSON" | python3 -c '
+import sys, json
+expected_live = (sys.argv[1] == "live")
+d = json.load(sys.stdin)
+actual_live = bool(d.get("livemode"))
+if actual_live != expected_live:
+    sys.stderr.write(f"Error: Stripe returned livemode={actual_live} for {d.get(\"id\")}, expected {expected_live}.\n")
+    sys.exit(2)
+print("Verified Payment Link:", d["id"], "active:", d["active"], "livemode:", actual_live)
+' "$MODE"
+
 if [[ "$LIST_ONLY" -eq 0 ]]; then
   echo "1) Deactivating Stripe Payment Link $PLINK_ID in ${MODE^^} mode..."
   stripe payment_links update "$PLINK_ID" "${EXTRA_FLAGS[@]}" -d "active=false" \
@@ -72,11 +97,15 @@ while true; do
   fi
 
   PAGE_JSON=$(stripe "${LIST_ARGS[@]}")
-  NEXT_CURSOR=$(printf '%s' "$PAGE_JSON" | python3 -c '
+  PARSED=$(printf '%s' "$PAGE_JSON" | python3 -c '
 import sys, json, datetime
+expected_live = (sys.argv[1] == "live")
 payload = json.load(sys.stdin)
 data = payload.get("data", [])
 for s in data:
+    if bool(s.get("livemode")) != expected_live:
+        sys.stderr.write(f"Error: session {s.get(\"id\")} livemode mismatch.\n")
+        sys.exit(2)
     def iso(ts):
         if ts is None:
             return None
@@ -86,7 +115,7 @@ for s in data:
     pi_created = iso(pi.get("created")) if isinstance(pi, dict) else None
     pi_status = pi.get("status") if isinstance(pi, dict) else None
     fields = {f["key"]: (f.get("text") or {}).get("value", "") for f in s.get("custom_fields", [])}
-    print(json.dumps({
+    print("RECORD:" + json.dumps({
         "session_id": s["id"],
         "session_created_utc": iso(s.get("created")),
         "session_expires_utc": iso(s.get("expires_at")),
@@ -99,22 +128,24 @@ for s in data:
         "client_reference_id": s.get("client_reference_id"),
         "email": (s.get("customer_details") or {}).get("email"),
         "custom_fields": fields,
-    }), file=sys.stderr)
-if payload.get("has_more") and data:
-    print(data[-1]["id"])
-else:
-    print("")
-' 2>&1 1>/tmp/stripe_next_cursor_$$.txt)
+    }))
+cursor = data[-1]["id"] if (payload.get("has_more") and data) else ""
+print("CURSOR:" + cursor)
+' "$MODE")
 
-  # Print JSONL records cleanly to stdout
-  if [[ -n "$NEXT_CURSOR" ]]; then
-    printf '%s\n' "$NEXT_CURSOR"
-    PAGE_COUNT=$(printf '%s\n' "$NEXT_CURSOR" | wc -l)
-    TOTAL_SESSIONS=$((TOTAL_SESSIONS + PAGE_COUNT))
-  fi
+  CURSOR=""
+  while IFS= read -r line; do
+    case "$line" in
+      RECORD:*)
+        printf '%s\n' "${line#RECORD:}"
+        TOTAL_SESSIONS=$((TOTAL_SESSIONS + 1))
+        ;;
+      CURSOR:*)
+        CURSOR="${line#CURSOR:}"
+        ;;
+    esac
+  done <<< "$PARSED"
 
-  CURSOR=$(cat /tmp/stripe_next_cursor_$$.txt)
-  rm -f /tmp/stripe_next_cursor_$$.txt
   if [[ -z "$CURSOR" ]]; then
     break
   fi
@@ -122,4 +153,4 @@ else:
 done
 
 echo "Reconciliation complete: $TOTAL_SESSIONS session(s) across $PAGE page(s)."
-echo "Note: For sessions paid near cutoff, verify final charge settlement timestamp in Stripe Dashboard Payments before deciding fulfill vs refund, and expire any status=open sessions."
+echo "Note: Expire any status=open sessions, then re-run --list-only to catch sessions that completed during expiry, and track any status=complete + payment_status=unpaid sessions until terminal settlement."

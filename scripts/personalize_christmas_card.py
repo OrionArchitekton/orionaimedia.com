@@ -81,6 +81,41 @@ class CardCopy:
     season: str = "CHRISTMAS 2026"
     sender_heart: bool = False
     recipient_heart: bool = False
+    message_heart: bool = False
+
+
+@dataclass(frozen=True)
+class CardLayout:
+    season_font: ImageFont.FreeTypeFont
+    greeting_font: ImageFont.FreeTypeFont
+    greeting_lines: list[str]
+    recipient_font: ImageFont.FreeTypeFont
+    recipient_lines: list[str]
+    msg_font: ImageFont.FreeTypeFont | None
+    msg_lines: list[str]
+    sender_font: ImageFont.FreeTypeFont
+    sender_lines: list[str]
+    footer_font: ImageFont.FreeTypeFont
+    card_left: int
+    card_right: int
+    card_top: int
+    card_bottom: int
+    pad_top: int
+    pad_bottom: int
+    star_gap: int
+    season_gap: int
+    greeting_line_mult: float
+    recipient_line_mult: float
+    msg_line_mult: float
+    sender_line_mult: float
+    divider_top_gap: int
+    divider_bottom_gap: int
+    msg_bottom_gap: int
+
+
+MAX_CARD_BOTTOM = 772
+MIN_CARD_TOP = 56
+MAX_CARD_HEIGHT = MAX_CARD_BOTTOM - MIN_CARD_TOP
 
 
 def sanitize_text(
@@ -147,7 +182,7 @@ def build_card_copy(
     clean_sender, sender_heart = sanitize_text(
         sender, max_len=60, field_name="sender", required=True, detect_heart=True
     )
-    clean_message, _ = sanitize_text(
+    clean_message, message_heart = sanitize_text(
         message, max_len=140, field_name="message", required=False, detect_heart=True
     )
     clean_greeting, _ = sanitize_text(
@@ -165,6 +200,7 @@ def build_card_copy(
         season=clean_season.upper(),
         sender_heart=sender_heart,
         recipient_heart=recipient_heart,
+        message_heart=message_heart,
     )
 
 
@@ -379,16 +415,163 @@ def draw_soft_shadow_text(
     draw.text((x, y), text, font=font, fill=fill)
 
 
+def compute_card_layout(
+    mdraw: ImageDraw.ImageDraw,
+    copy: CardCopy,
+    font_dir: Path = DEFAULT_FONT_DIR,
+) -> CardLayout:
+    """
+    Compute typography and card geometry within a strict combined height budget so
+    every valid dedication (including max-length 60/140/60 inputs) fits cleanly
+    above the glowing Christmas tree star (y ~ 780) without truncation.
+    """
+    serif_reg = font_dir / "CormorantGaramond-Regular.ttf"
+    serif_ital = font_dir / "CormorantGaramond-Italic.ttf"
+    sans_reg = font_dir / "IBMPlexSans-Regular.ttf"
+
+    card_left = 68
+    card_right = VIDEO_W - 68
+    card_w = card_right - card_left
+    inner_max_w = card_w - 104
+
+    season_font = load_font(sans_reg, 22, weight=600)
+    verify_font_glyphs(season_font, copy.season, field_name="season")
+    footer_font = load_font(sans_reg, 20, weight=500)
+
+    # First pass (scale=1.0) preserves the exact approved editorial proportions;
+    # tighter tiers activate only when combined multi-line copy would touch the tree star.
+    tiers = [
+        (1.00, 48, 38, 35, 35, 1.12, 1.08, 1.24, 1.16, 15, 20, 16),
+        (0.88, 40, 32, 30, 30, 1.08, 1.04, 1.18, 1.12, 12, 16, 12),
+        (0.76, 34, 28, 26, 26, 1.04, 1.02, 1.14, 1.08, 10, 14, 10),
+        (0.66, 28, 24, 24, 24, 1.02, 1.00, 1.10, 1.06, 8, 12, 8),
+        (0.56, 24, 20, 22, 22, 1.00, 1.00, 1.06, 1.04, 8, 10, 6),
+    ]
+
+    for (
+        scale,
+        pad_top,
+        pad_bottom,
+        star_gap,
+        season_gap,
+        g_mult,
+        r_mult,
+        m_mult,
+        s_mult,
+        div_top,
+        div_bot,
+        msg_bot,
+    ) in tiers:
+        greeting_font, greeting_lines = fit_lines(
+            mdraw,
+            copy.greeting,
+            serif_ital,
+            start_size=max(26, int(round(54 * scale))),
+            min_size=max(24, int(round(40 * scale))),
+            weight=500,
+            max_width=inner_max_w,
+            max_lines=1,
+            field_name="greeting",
+        )
+        verify_font_glyphs(greeting_font, copy.greeting, field_name="greeting")
+
+        recipient_font, recipient_lines = fit_lines(
+            mdraw,
+            copy.recipient,
+            serif_reg,
+            start_size=max(30, int(round(82 * scale))),
+            min_size=max(24, int(round(46 * scale))),
+            weight=600,
+            max_width=inner_max_w - (44 if copy.recipient_heart else 0),
+            max_lines=3,
+            field_name="recipient",
+        )
+        verify_font_glyphs(recipient_font, copy.recipient, field_name="recipient")
+
+        msg_font = None
+        msg_lines: list[str] = []
+        if copy.message:
+            msg_font, msg_lines = fit_lines(
+                mdraw,
+                copy.message,
+                serif_ital,
+                start_size=max(26, int(round(48 * scale))),
+                min_size=max(22, int(round(36 * scale))),
+                weight=600,
+                max_width=inner_max_w - 8 - (38 if copy.message_heart else 0),
+                max_lines=4,
+                field_name="message",
+            )
+            verify_font_glyphs(msg_font, copy.message, field_name="message")
+
+        sender_font, sender_lines = fit_lines(
+            mdraw,
+            copy.sender,
+            serif_reg,
+            start_size=max(26, int(round(46 * scale))),
+            min_size=max(22, int(round(34 * scale))),
+            weight=600,
+            max_width=inner_max_w - (44 if copy.sender_heart else 0),
+            max_lines=3,
+            field_name="sender",
+        )
+        verify_font_glyphs(sender_font, copy.sender, field_name="sender")
+
+        block_h = 0
+        block_h += star_gap + season_gap
+        block_h += len(greeting_lines) * int(greeting_font.size * g_mult) + 4
+        block_h += len(recipient_lines) * int(recipient_font.size * r_mult)
+        block_h += div_top + div_bot
+        if msg_lines and msg_font is not None:
+            block_h += len(msg_lines) * int(msg_font.size * m_mult) + msg_bot
+        elif copy.message_heart:
+            block_h += 36 + msg_bot
+        block_h += len(sender_lines) * int(sender_font.size * s_mult) + 8
+
+        card_h = block_h + pad_top + pad_bottom
+        if card_h <= MAX_CARD_HEIGHT:
+            card_top = max(MIN_CARD_TOP, min(128, int(756 - card_h)))
+            card_bottom = card_top + card_h
+            if card_bottom <= MAX_CARD_BOTTOM:
+                return CardLayout(
+                    season_font=season_font,
+                    greeting_font=greeting_font,
+                    greeting_lines=greeting_lines,
+                    recipient_font=recipient_font,
+                    recipient_lines=recipient_lines,
+                    msg_font=msg_font,
+                    msg_lines=msg_lines,
+                    sender_font=sender_font,
+                    sender_lines=sender_lines,
+                    footer_font=footer_font,
+                    card_left=card_left,
+                    card_right=card_right,
+                    card_top=card_top,
+                    card_bottom=card_bottom,
+                    pad_top=pad_top,
+                    pad_bottom=pad_bottom,
+                    star_gap=star_gap,
+                    season_gap=season_gap,
+                    greeting_line_mult=g_mult,
+                    recipient_line_mult=r_mult,
+                    msg_line_mult=m_mult,
+                    sender_line_mult=s_mult,
+                    divider_top_gap=div_top,
+                    divider_bottom_gap=div_bot,
+                    msg_bottom_gap=msg_bot,
+                )
+
+    raise ValueError(
+        f"Combined dedication text exceeds card height budget ({MAX_CARD_HEIGHT}px above tree star)"
+    )
+
+
 def render_keepsake_overlay_png(
     copy: CardCopy,
     out_png: Path,
     font_dir: Path = DEFAULT_FONT_DIR,
 ) -> Path:
     """Render a 1080x1920 RGBA gold-on-midnight keepsake card overlay."""
-    serif_reg = font_dir / "CormorantGaramond-Regular.ttf"
-    serif_ital = font_dir / "CormorantGaramond-Italic.ttf"
-    sans_reg = font_dir / "IBMPlexSans-Regular.ttf"
-
     # Full-frame twilight scrim so the glowing Christmas tree shines softly behind
     img = Image.new("RGBA", (VIDEO_W, VIDEO_H), (0, 0, 0, 0))
     scrim = Image.new("RGBA", (VIDEO_W, VIDEO_H), (0, 0, 0, 0))
@@ -418,101 +601,23 @@ def render_keepsake_overlay_png(
     glow = glow.filter(ImageFilter.GaussianBlur(radius=90))
     img = Image.alpha_composite(img, glow)
 
-    # Measure text blocks first so card height wraps content with generous editorial breathing room
+    # Compute height-bounded layout so card stays cleanly above the tree star
     scratch = Image.new("RGBA", (VIDEO_W, VIDEO_H), (0, 0, 0, 0))
     mdraw = ImageDraw.Draw(scratch)
-
-    card_left = 68
-    card_right = VIDEO_W - 68
-    card_w = card_right - card_left
-    inner_max_w = card_w - 104
-
-    season_font = load_font(sans_reg, 22, weight=600)
-    verify_font_glyphs(season_font, copy.season, field_name="season")
-    greeting_font, greeting_lines = fit_lines(
-        mdraw,
-        copy.greeting,
-        serif_ital,
-        start_size=54,
-        min_size=40,
-        weight=500,
-        max_width=inner_max_w,
-        max_lines=1,
-        field_name="greeting",
-    )
-    verify_font_glyphs(greeting_font, copy.greeting, field_name="greeting")
-    recipient_font, recipient_lines = fit_lines(
-        mdraw,
-        copy.recipient,
-        serif_reg,
-        start_size=82,
-        min_size=46,
-        weight=600,
-        max_width=inner_max_w,
-        max_lines=3,
-        field_name="recipient",
-    )
-    verify_font_glyphs(recipient_font, copy.recipient, field_name="recipient")
-    msg_font = None
-    msg_lines: list[str] = []
-    if copy.message:
-        msg_font, msg_lines = fit_lines(
-            mdraw,
-            copy.message,
-            serif_ital,
-            start_size=48,
-            min_size=36,
-            weight=600,
-            max_width=inner_max_w - 8,
-            max_lines=4,
-            field_name="message",
-        )
-        verify_font_glyphs(msg_font, copy.message, field_name="message")
-
-    sender_font, sender_lines = fit_lines(
-        mdraw,
-        copy.sender,
-        serif_reg,
-        start_size=46,
-        min_size=34,
-        weight=600,
-        max_width=inner_max_w - (44 if copy.sender_heart else 0),
-        max_lines=3,
-        field_name="sender",
-    )
-    verify_font_glyphs(sender_font, copy.sender, field_name="sender")
-    footer_font = load_font(sans_reg, 20, weight=500)
-
-    # Compute vertical layout dynamically so even max-length copy fits cleanly ABOVE the tree star (y~780)
-    block_h = 0
-    block_h += 40  # top star ornament + gap
-    block_h += 34  # season eyebrow + gap
-    block_h += len(greeting_lines) * int(greeting_font.size * 1.12) + 4
-    block_h += len(recipient_lines) * int(recipient_font.size * 1.08) + 18
-    block_h += 24  # gold divider rule + diamond
-    if msg_lines and msg_font is not None:
-        block_h += len(msg_lines) * int(msg_font.size * 1.24) + 20
-    block_h += len(sender_lines) * int(sender_font.size * 1.16) + 8
-
-    pad_top = 48
-    pad_bottom = 38
-    card_h = block_h + pad_top + pad_bottom
-    # Keep card_bottom safely above the glowing tree star (y~780) even at max 60/140/60 lengths
-    card_top = max(56, min(128, int(756 - card_h)))
-    card_bottom = card_top + card_h
+    layout = compute_card_layout(mdraw, copy, font_dir=font_dir)
 
     # Frosted dark observatory glass card with arched top corners + double gold hairline border
     card_layer = Image.new("RGBA", (VIDEO_W, VIDEO_H), (0, 0, 0, 0))
     cdraw = ImageDraw.Draw(card_layer)
     cdraw.rounded_rectangle(
-        (card_left, card_top, card_right, card_bottom),
+        (layout.card_left, layout.card_top, layout.card_right, layout.card_bottom),
         radius=52,
         fill=(6, 12, 34, 236),
         outline=(232, 180, 92, 205),
         width=3,
     )
     cdraw.rounded_rectangle(
-        (card_left + 14, card_top + 14, card_right - 14, card_bottom - 14),
+        (layout.card_left + 14, layout.card_top + 14, layout.card_right - 14, layout.card_bottom - 14),
         radius=40,
         fill=None,
         outline=(253, 215, 139, 82),
@@ -522,7 +627,7 @@ def render_keepsake_overlay_png(
 
     draw = ImageDraw.Draw(img)
     cx = VIDEO_W // 2
-    y = card_top + pad_top
+    y = layout.card_top + layout.pad_top
 
     # Delicate sparkling star glow + 8-point Bethlehem star ornament
     star_glow = Image.new("RGBA", (VIDEO_W, VIDEO_H), (0, 0, 0, 0))
@@ -534,7 +639,7 @@ def render_keepsake_overlay_png(
     draw_eight_point_star(draw, cx, y, outer_r=21, inner_r=7, fill=(253, 215, 139, 255))
     draw_eight_point_star(draw, cx - 46, y + 3, outer_r=6, inner_r=2.2, fill=(232, 180, 92, 180))
     draw_eight_point_star(draw, cx + 46, y + 3, outer_r=6, inner_r=2.2, fill=(232, 180, 92, 180))
-    y += 35
+    y += layout.star_gap
 
     # Season eyebrow
     draw_tracked_centered(
@@ -542,49 +647,49 @@ def render_keepsake_overlay_png(
         copy.season,
         cx,
         y,
-        season_font,
+        layout.season_font,
         fill=(*COLOR_GOLD, 245),
         tracking=9,
     )
-    y += 35
+    y += layout.season_gap
 
     # Greeting line ("Merry Christmas,")
-    for line in greeting_lines:
-        tw, _ = measure_text(draw, line, greeting_font)
+    for line in layout.greeting_lines:
+        tw, _ = measure_text(draw, line, layout.greeting_font)
         draw_soft_shadow_text(
             img,
             (cx - tw / 2, y),
             line,
-            greeting_font,
+            layout.greeting_font,
             fill=(*COLOR_GOLD_LIGHT, 255),
         )
-        y += int(greeting_font.size * 1.12)
+        y += int(layout.greeting_font.size * layout.greeting_line_mult)
     y += 4
 
     # Recipient name(s)
-    for idx, line in enumerate(recipient_lines):
-        tw, _ = measure_text(draw, line, recipient_font)
-        extra = 40 if (copy.recipient_heart and idx == len(recipient_lines) - 1) else 0
+    for idx, line in enumerate(layout.recipient_lines):
+        tw, _ = measure_text(draw, line, layout.recipient_font)
+        extra = 40 if (copy.recipient_heart and idx == len(layout.recipient_lines) - 1) else 0
         lx = cx - (tw + extra) / 2
         draw_soft_shadow_text(
             img,
             (lx, y),
             line,
-            recipient_font,
+            layout.recipient_font,
             fill=(*COLOR_CREAM, 255),
         )
         if extra:
             draw_vector_heart(
                 ImageDraw.Draw(img),
                 lx + tw + 24,
-                y + recipient_font.size * 0.56,
+                y + layout.recipient_font.size * 0.56,
                 size=32,
                 fill=(*COLOR_HEART, 245),
             )
-        y += int(recipient_font.size * 1.08)
+        y += int(layout.recipient_font.size * layout.recipient_line_mult)
 
     # Gold hairline divider with center diamond
-    y += 15
+    y += layout.divider_top_gap
     draw = ImageDraw.Draw(img)
     rule_half = 165
     draw.line(
@@ -601,45 +706,65 @@ def render_keepsake_overlay_png(
         [(cx, y - 5), (cx + 6, y), (cx, y + 5), (cx - 6, y)],
         fill=(*COLOR_GOLD_LIGHT, 235),
     )
-    y += 20
+    y += layout.divider_bottom_gap
 
     # Optional personal message (higher contrast & weight for crisp mobile legibility)
-    if msg_lines and msg_font is not None:
-        for line in msg_lines:
-            tw, _ = measure_text(draw, line, msg_font)
+    if layout.msg_lines and layout.msg_font is not None:
+        for idx, line in enumerate(layout.msg_lines):
+            tw, _ = measure_text(draw, line, layout.msg_font)
+            has_msg_heart = copy.message_heart and idx == len(layout.msg_lines) - 1
+            extra = 34 if has_msg_heart else 0
+            lx = cx - (tw + extra) / 2
             draw_soft_shadow_text(
                 img,
-                (cx - tw / 2, y),
+                (lx, y),
                 line,
-                msg_font,
+                layout.msg_font,
                 fill=(255, 248, 224, 252),
                 shadow_alpha=195,
             )
-            y += int(msg_font.size * 1.24)
-        y += 16
+            if has_msg_heart:
+                draw_vector_heart(
+                    ImageDraw.Draw(img),
+                    lx + tw + 20,
+                    y + layout.msg_font.size * 0.56,
+                    size=24,
+                    fill=(*COLOR_HEART, 245),
+                )
+            y += int(layout.msg_font.size * layout.msg_line_mult)
+        y += layout.msg_bottom_gap
+    elif copy.message_heart:
+        draw_vector_heart(
+            ImageDraw.Draw(img),
+            cx,
+            y + 18,
+            size=26,
+            fill=(*COLOR_HEART, 245),
+        )
+        y += 36 + layout.msg_bottom_gap
 
     # Sender line
-    for idx, line in enumerate(sender_lines):
-        tw, _ = measure_text(draw, line, sender_font)
-        has_tail_heart = copy.sender_heart and idx == len(sender_lines) - 1
+    for idx, line in enumerate(layout.sender_lines):
+        tw, _ = measure_text(draw, line, layout.sender_font)
+        has_tail_heart = copy.sender_heart and idx == len(layout.sender_lines) - 1
         extra = 36 if has_tail_heart else 0
         lx = cx - (tw + extra) / 2
         draw_soft_shadow_text(
             img,
             (lx, y),
             line,
-            sender_font,
+            layout.sender_font,
             fill=(*COLOR_GOLD_LIGHT, 255),
         )
         if has_tail_heart:
             draw_vector_heart(
                 ImageDraw.Draw(img),
                 lx + tw + 22,
-                y + sender_font.size * 0.56,
+                y + layout.sender_font.size * 0.56,
                 size=26,
                 fill=(*COLOR_HEART, 245),
             )
-        y += int(sender_font.size * 1.16)
+        y += int(layout.sender_font.size * layout.sender_line_mult)
 
     # Whisper-subtle brand signature at very bottom of frame
     draw = ImageDraw.Draw(img)
@@ -648,7 +773,7 @@ def render_keepsake_overlay_png(
         "ORION ASCEND MEDIA",
         cx,
         VIDEO_H - 86,
-        footer_font,
+        layout.footer_font,
         fill=(*COLOR_CREAM_MUTED, 195),
         tracking=8,
     )
@@ -863,6 +988,7 @@ def render_personalized_video(
         "season": copy.season,
         "sender_heart": copy.sender_heart,
         "recipient_heart": copy.recipient_heart,
+        "message_heart": copy.message_heart,
         "duration_sec": TOTAL_SEC,
         "output_mp4": str(output_mp4),
         "output_bytes": output_mp4.stat().st_size,

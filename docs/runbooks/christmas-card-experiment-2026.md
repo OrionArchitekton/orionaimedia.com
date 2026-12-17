@@ -23,38 +23,39 @@ Bounded seasonal monetization experiment for Orion Ascend Media (`www.orionaimed
 
 ---
 
-## 1. Pre-Launch Checklist (Owner Gates, Live-Probed 2026-12-16)
+## 1. Pre-Launch Checklist (Completed & Verified Live 2026-12-16)
 
-Before enabling live payments, production deployment, or public promotion on `acct_1UIz7aJkJR6ftNd6` (Orion Apex Capital LLC, switcher org `Composio`; do **not** use Bluevine account `acct_1TK5P52KyBDV5EfY` which blocks Payment Links):
+Configured on `acct_1UIz7aJkJR6ftNd6` (Orion Apex Capital LLC, switcher org `Composio`; do **not** use Bluevine account `acct_1TK5P52KyBDV5EfY` which blocks Payment Links):
 
 1. **Merchant Identity & Billing Alignment (Verified Live):**
    - Public business name: `Orion Apex Capital`
    - Statement descriptor: `ORION APEX CAPITAL`
+   - Public support address: updated to `46 Shopping Plaza, Chagrin Falls, OH 44022 US` in `Settings -> Business -> Business details -> Public details`.
    - Stripe public support email: `dan.mercede@orionapexcapital.com` (OAM site/delivery support: `hello@orionaimedia.com`; both domains verified with live Google Workspace MX, SPF, DKIM, and DMARC).
-   - **Owner check (`WARNING`):** Stripe Public details currently list Support address `444 East 4th Avenue 507, Escondido, CA 92025 US` and phone `+1 (442) 224-2827`. Confirm this is intentional commercial mail/phone before live sales or update to Chagrin Falls, OH in `Settings -> Business -> Business details -> Public details`.
    - `/christmas-card` and `/christmas-card/thanks` explicitly disclose `Orion Apex Capital LLC` and statement descriptor `ORION APEX CAPITAL`.
-2. **Enable Successful-Payment Notifications (`BLOCKING` Pre-Flight Finding, Live-Probed 2026-12-16):**
-   - **Merchant order alerts (currently OFF):** `acct_1UIz7aJkJR6ftNd6 -> Settings -> Communication preferences -> Transactions and Balances -> Payment receipts -> Successful payment receipt` -> check **Email** (alerts `dan.mercede@orionapexcapital.com` immediately on every paid order).
-   - **Customer receipt emails (currently OFF):** `acct_1UIz7aJkJR6ftNd6 -> Settings -> Business -> Customer emails -> Payments` -> toggle ON **Successful payments** and **Refunds**.
-3. **Create Live `$9.99` Payment Link on `acct_1UIz7aJkJR6ftNd6`:**
-   - Fastest zero-drift path: open Sandbox Payment Link `plink_1UnXZIJkJR6ftNd6cDDqCbXX` -> `More options (...)` -> **Copy to livemode**, then optionally set After payment redirect to `https://www.orionaimedia.com/christmas-card/thanks`.
-   - Or run `bash scripts/create-stripe-payment-link.sh --live-confirmed --redirect-url https://www.orionaimedia.com/christmas-card/thanks` (authed to `acct_1UIz7aJkJR6ftNd6`).
-   - Record the live `plink_...` ID and `https://buy.stripe.com/<live_id>` URL.
+2. **Payment Notifications & Customer Receipts (Verified Enabled Live):**
+   - **Merchant order alerts (ON):** `acct_1UIz7aJkJR6ftNd6 -> Settings -> Communication preferences -> Transactions and Balances -> Payment receipts -> Successful payment receipt` -> Email checked.
+   - **Customer receipt emails (ON across OAC):** `acct_1UIz7aJkJR6ftNd6 -> Settings -> Business -> Customer emails -> Payments` -> **Successful payments** and **Refunds** enabled.
+3. **Live `$9.99` Payment Link on `acct_1UIz7aJkJR6ftNd6` (Created & Verified Live):**
+   - Live Payment Link ID: `plink_1UnYWkJkJR6ftNd6vVLORqtj`
+   - Live Payment Link URL: `https://buy.stripe.com/bJecN64r76HE6GQ7H7gw004`
+   - Immediate payment methods verified (cards / wallets; `scripts/create-stripe-payment-link.sh` also explicitly restricts new links to `payment_method_types[]=card`).
+   - Sandbox reference link: `plink_1UnXZIJkJR6ftNd6cDDqCbXX` (`https://buy.stripe.com/test_9B6cN6aPv0jg2qAaTjgw000`).
 
 ---
 
 ## 2. Production Deployment Procedure
 
-1. Set the Vercel **Production** environment variable on project `oam-web`:
+1. Set the Vercel **Production** environment variable on project `oam-web` (DONE):
    ```bash
    vercel env add STRIPE_CHRISTMAS_CARD_PAYMENT_LINK production
-   # Value: https://buy.stripe.com/<live_id>
+   # Value: https://buy.stripe.com/bJecN64r76HE6GQ7H7gw004
    ```
    Confirm it starts with `https://buy.stripe.com/` and does **not** start with `https://buy.stripe.com/test_`.
-2. Push branch `codex/christmas-card-experiment-20261216`, open PR against `main`, confirm GitHub Actions `npm test` (`37/37`) is green, and merge to `main` (auto-deploys `www.orionaimedia.com`).
+2. Push branch `codex/christmas-card-experiment-20261216`, confirm GitHub Actions `npm test` and Python unit tests are green, and **squash-merge** PR #16 to `main` (auto-deploys `www.orionaimedia.com` with clean single-commit history containing only fictional sample assets).
 3. **Post-Deploy Live Verification (`prove-deploy-is-live`):**
-   - `curl -sS https://www.orionaimedia.com/christmas-card?src=smoke` returns `200`, contains `Personalize Your Card - $9.99`, and does **not** contain `TEST MODE PREVIEW`.
-   - `curl -sSI https://www.orionaimedia.com/christmas-card/checkout?src=smoke` returns `302` to `https://buy.stripe.com/<live_id>?client_reference_id=xmas2026_smoke`.
+   - `curl -sS https://www.orionaimedia.com/christmas-card?src=launch_smoke` returns `200`, contains `Send a little Christmas magic.` and `Create your Christmas card`, and does **not** contain `TEST MODE PREVIEW`.
+   - `curl -sSI https://www.orionaimedia.com/christmas-card/checkout?src=launch_smoke` returns `302` to `https://buy.stripe.com/bJecN64r76HE6GQ7H7gw004?client_reference_id=xmas2026_launch_smoke`.
    - `curl -sSI https://www.orionaimedia.com/christmas-card/jingle-bells-sample.mp4` returns `200` (`video/mp4`, `accept-ranges: bytes`).
    - Confirm `https://www.orionaimedia.com/` front door and `/privacy` remain unchanged (`200`).
 
@@ -89,7 +90,8 @@ Before enabling live payments, production deployment, or public promotion on `ac
      --web-output "/home/orion/work/oam-christmas-card-experiment/orders/${ORDER_ID}-mobile.mp4" \
      --poster-output "/home/orion/work/oam-christmas-card-experiment/orders/${ORDER_ID}-qa.png"
    ```
-2. Visually check `${ORDER_ID}-qa.png` for spelling, line wrap, and heart rendering.
+2. Visually check `${ORDER_ID}-qa.png` for spelling, line wrap, tree-star clearance, and heart rendering.
+   - **Unsupported glyph exception SOP:** `personalize_christmas_card.py` fails closed if a buyer submits a non-Latin script or rare extended-Latin glyph absent from Cormorant Garamond (for example `Ɛ` in `Ɛsi`). Do **not** guess, substitute silently, or drop characters: email the buyer from `hello@orionaimedia.com` within 12 hours offering either a confirmed Latin spelling to render or an immediate 100% Stripe refund.
 3. Upload `${ORDER_ID}-hd1080p60.mp4` into Google Drive folder `OAM-Christmas-Card-2026-Orders` via `gdrive mutate upload`:
    - **Google-account buyer:** share privately (`gdrive mutate share <FILE_ID> --email <BUYER_EMAIL> --role reader --notify=false`).
    - **Non-Google buyer (iCloud, Yahoo, Outlook):** share via unlisted link (`gdrive mutate share <FILE_ID> --type anyone --role reader --allow-file-discovery=false`, disclosed before checkout as an unlisted link accessible to anyone holding the URL until revoked on January 31, 2027). Direct download link: `https://drive.google.com/uc?export=download&id=<FILE_ID>`; browser view link: `https://drive.google.com/file/d/<FILE_ID>/view`.
@@ -120,15 +122,21 @@ At **Thursday, December 24, 2026 at 12:00 PM PT (20:00 UTC)**:
 
 1. **Web layer (automatic):** `/christmas-card` and `/christmas-card/checkout` automatically close at `ORDER_CUTOFF_UTC_MS = 2026-12-24T20:00:00Z`.
 2. **Stripe layer (required so bookmarked or direct `buy.stripe.com` links cannot accept orders):**
-   - Deactivate the live Payment Link directly in Stripe Dashboard (`Checkout -> Payment links -> <live link> -> More options (...) -> Deactivate`), **or** run:
+   - Deactivate the live Payment Link directly in Stripe Dashboard (`Checkout -> Payment links -> plink_1UnYWkJkJR6ftNd6vVLORqtj -> More options (...) -> Deactivate`), **or** run:
      ```bash
-     bash scripts/close-christmas-card-sales.sh --payment-link <LIVE_PLINK_ID> --live-confirmed
+     bash scripts/close-christmas-card-sales.sh --payment-link plink_1UnYWkJkJR6ftNd6vVLORqtj --live-confirmed
      ```
-   - Verify direct visit to `https://buy.stripe.com/<live_id>` shows Stripe's inactive/unavailable screen.
-3. **Outstanding in-flight sessions & late payments:**
+   - Verify direct visit to `https://buy.stripe.com/bJecN64r76HE6GQ7H7gw004` shows Stripe's inactive/unavailable screen.
+3. **Outstanding in-flight sessions, expiry race re-check & delayed/processing payments:**
    - Stripe Payment Link deactivation blocks *new* checkout sessions immediately, but a buyer who opened checkout at 11:55 AM PT may still submit payment on that open session for up to 24 hours unless expired.
    - `bash scripts/close-christmas-card-sales.sh` paginates ALL pages of `status: open` and `status: complete` sessions with `payment_intent` timestamps.
-   - For any `status: open` session still unpaid at 12:15 PM PT: expire it (`stripe checkout sessions expire <cs_live_...> --live`).
+   - For any `status: open` session still unpaid at 12:15 PM PT: attempt expiry (`stripe checkout sessions expire <cs_live_...> --live`).
+   - **Mandatory post-expiry re-fetch:** Immediately after expiry attempts (especially if any expire call errors because the buyer completed payment in the window between list and expire), re-run:
+     ```bash
+     bash scripts/close-christmas-card-sales.sh --payment-link plink_1UnYWkJkJR6ftNd6vVLORqtj --list-only --live-confirmed
+     ```
+     and reconcile every newly `status: complete` session so no racing payment is missed.
+   - **Delayed / processing payments:** Even with immediate payment methods enabled, check for any session with `status: complete` and `payment_status: unpaid` (or `payment_intent_status: processing`). Dan tracks any such session until it reaches a terminal `paid` or `failed` state in Stripe Dashboard (`Payments`), fulfilling or issuing a 100% refund upon settlement.
    - For any paid session near the noon PT cutoff, check the exact charge settlement timestamp in Stripe Dashboard (`Payments`) before deciding: fulfill paid orders completed between **12:00 PM - 12:30 PM PT** before **4:00 PM PT** if capacity permits; issue an immediate **100% refund** in Stripe Dashboard (`Transactions -> Payment -> Refund`) and email the buyer from `hello@orionaimedia.com` for any late payment after feasible Christmas Eve fulfillment (after 12:30 PM PT).
 
 ---
@@ -137,8 +145,11 @@ At **Thursday, December 24, 2026 at 12:00 PM PT (20:00 UTC)**:
 
 If a defect, pricing error, or fulfillment overload occurs at any point:
 
-1. **Immediate payment stop (<15 seconds):** Deactivate the live Stripe Payment Link (`More options -> Deactivate` or `stripe payment_links update <LIVE_PLINK_ID> --live -d active=false`).
-1a. **Expire open sessions (<2 minutes):** Paginate all sessions with `bash scripts/close-christmas-card-sales.sh --payment-link <LIVE_PLINK_ID> --list-only --live-confirmed`, expire every unpaid `status: open` session (`stripe checkout sessions expire <cs_live_...> --live`), and reconcile every `status: complete` / `payment_status: paid` session before closing rollback.
+1. **Immediate payment stop (<15 seconds):** Deactivate the live Stripe Payment Link (`More options -> Deactivate` or `stripe payment_links update plink_1UnYWkJkJR6ftNd6vVLORqtj --live -d active=false`).
+1a. **Expire open sessions & re-fetch (<2 minutes):** Paginate all sessions with `bash scripts/close-christmas-card-sales.sh --payment-link plink_1UnYWkJkJR6ftNd6vVLORqtj --list-only --live-confirmed`, expire every unpaid `status: open` session (`stripe checkout sessions expire <cs_live_...> --live`), **re-run `--list-only` after expiry** to catch any racing completions, and track any `status: complete` + `payment_status: unpaid` sessions to terminal state before closing rollback.
 2. **Immediate web checkout stop (<30 seconds):** Remove `STRIPE_CHRISTMAS_CARD_PAYMENT_LINK` from Vercel `oam-web` Production (`vercel env rm STRIPE_CHRISTMAS_CARD_PAYMENT_LINK production`) and redeploy, which switches `/christmas-card` cleanly to fail-closed `"Opening Soon"` / unavailable state.
-3. **Full code rollback (<2 minutes):** Revert the experiment PR merge commit on `main` (`git revert <merge_sha> && git push origin main`) and verify `https://www.orionaimedia.com/christmas-card` returns `404` while `/` and `/privacy` remain `200`.
+3. **Full code rollback (<2 minutes):** Revert the experiment commit on `main`:
+   - For a squash-merged PR commit: `git revert <squash_sha> && git push origin main`
+   - For a two-parent merge commit: `git revert -m 1 <merge_sha> && git push origin main`
+   Verify `https://www.orionaimedia.com/christmas-card` returns `404` while `/` and `/privacy` remain `200`.
 4. **Customer safety:** Fulfill or issue a 100% Stripe refund for every paid session returned by step 1a.

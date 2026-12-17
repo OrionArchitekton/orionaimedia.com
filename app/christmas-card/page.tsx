@@ -256,8 +256,10 @@ export default async function ChristmasCardPage({ searchParams }: PageProps) {
                             delicate red heart glyph when you include &hearts;)
                         </li>
                         <li>
-                            <strong className="text-cream">Supported characters:</strong> English and Latin-alphabet
-                            names and notes (including accented letters like &eacute;, &ntilde;, &uuml; and &hearts;)
+                            <strong className="text-cream">Supported characters:</strong> Standard English and common
+                            Western European Latin letters (including accented letters like &eacute;, &ntilde;, &uuml;
+                            and &hearts;). If a rare glyph is unsupported by our calligraphy font, we email you to
+                            confirm spelling before rendering or refund 100%.
                         </li>
                         <li>
                             <strong className="text-cream">Original music &amp; art:</strong> 100% original procedural
@@ -316,9 +318,11 @@ export default async function ChristmasCardPage({ searchParams }: PageProps) {
                         <div>
                             <h3 className="font-semibold text-cream">Privacy-first by default</h3>
                             <p className="mt-1">
-                                This page sets zero tracking cookies and loads zero third-party scripts. Stripe Checkout
-                                handles payment and personalization details securely, and we use your email strictly to
-                                deliver your video.
+                                This page sets zero tracking cookies and loads zero third-party scripts. Hosting runtime
+                                logs record allowlisted campaign source tags to measure which channel led to a visit or
+                                checkout click, and pass that campaign tag to Stripe Checkout. Stripe handles payment
+                                and personalization details securely, and we use your email strictly to deliver your
+                                video.
                             </p>
                         </div>
                         <div>

@@ -9,7 +9,10 @@ from PIL import Image, ImageDraw
 
 from personalize_christmas_card import (
     DEFAULT_FONT_DIR,
+    MAX_CARD_BOTTOM,
+    MIN_CARD_TOP,
     build_card_copy,
+    compute_card_layout,
     fit_lines,
     measure_text,
     render_keepsake_overlay_png,
@@ -19,23 +22,35 @@ from personalize_christmas_card import (
 
 class TestSafeTextHandling(unittest.TestCase):
     def test_strips_control_chars_bidi_and_normalizes_whitespace(self) -> None:
-        raw = "  Niko\x00 & \u202eKyrie\n\t! \u200b "
+        raw = "  Maya\x00 & \u202eTheo\n\t! \u200b "
         cleaned, heart = sanitize_text(
             raw, max_len=60, field_name="recipient", required=True, detect_heart=True
         )
-        self.assertEqual(cleaned, "Niko & Kyrie !")
+        self.assertEqual(cleaned, "Maya & Theo !")
         self.assertFalse(heart)
 
     def test_detects_heart_and_prevents_tofu_emoji(self) -> None:
         copy = build_card_copy(
-            recipient="Niko & Kyrie!",
-            sender="With love, Uncle Dan & Eli ❤️",
-            message="Wishing you warmth & joy! 🎄✨",
+            recipient="Maya & Theo!",
+            sender="With love, Aunt Clara & Sam ❤️",
+            message="Wishing you warmth & joy! 🎄✨ ♥",
         )
         self.assertTrue(copy.sender_heart)
-        self.assertEqual(copy.sender, "With love, Uncle Dan & Eli")
-        # Non-BMP emoji dropped cleanly without tofu boxes
+        self.assertTrue(copy.message_heart)
+        self.assertEqual(copy.sender, "With love, Aunt Clara & Sam")
+        # Non-BMP emoji dropped cleanly without tofu boxes; heart flag preserved
         self.assertEqual(copy.message, "Wishing you warmth & joy!")
+
+    def test_preserves_heart_only_personal_note(self) -> None:
+        if not DEFAULT_FONT_DIR.exists():
+            self.skipTest("OFL fonts not staged")
+        copy = build_card_copy(recipient="Maya & Theo", sender="Aunt Clara", message="♥")
+        self.assertEqual(copy.message, "")
+        self.assertTrue(copy.message_heart)
+        with tempfile.TemporaryDirectory() as tmp:
+            out_png = Path(tmp) / "heart_only.png"
+            render_keepsake_overlay_png(copy, out_png, font_dir=DEFAULT_FONT_DIR)
+            self.assertTrue(out_png.exists())
 
     def test_handles_ffmpeg_and_shell_metacharacters_safely(self) -> None:
         tricky = "O'Connor's: 100% [Joy]; $(id) `ls` \\ \"quoted\""
@@ -50,8 +65,8 @@ class TestSafeTextHandling(unittest.TestCase):
 
     def test_replaces_unicode_long_dashes(self) -> None:
         copy = build_card_copy(
-            recipient="Niko \u2014 Kyrie",
-            sender="Dan \u2013 Eli",
+            recipient="Maya \u2014 Theo",
+            sender="Clara \u2013 Sam",
             message="Warmth \u2015 peace",
         )
         self.assertNotIn("\u2014", copy.recipient)
@@ -60,21 +75,22 @@ class TestSafeTextHandling(unittest.TestCase):
 
     def test_rejects_empty_required_or_overlong_fields(self) -> None:
         with self.assertRaises(ValueError):
-            build_card_copy(recipient="   \x00  ", sender="Dan")
+            build_card_copy(recipient="   \x00  ", sender="Clara")
         with self.assertRaises(ValueError):
-            build_card_copy(recipient="A" * 61, sender="Dan")
+            build_card_copy(recipient="A" * 61, sender="Clara")
         with self.assertRaises(ValueError):
-            build_card_copy(recipient="Niko", sender="Dan", message="B" * 141)
+            build_card_copy(recipient="Maya", sender="Clara", message="B" * 141)
 
     def test_renders_overlay_png_for_standard_and_max_length_inputs(self) -> None:
         if not DEFAULT_FONT_DIR.exists():
             self.skipTest("OFL fonts not staged")
+        draw = ImageDraw.Draw(Image.new("RGBA", (1080, 1920), (0, 0, 0, 0)))
         with tempfile.TemporaryDirectory() as tmp:
             for idx, (rec, snd, msg) in enumerate(
                 [
                     (
-                        "Niko & Kyrie!",
-                        "With love, Uncle Dan & Eli ❤️",
+                        "Maya & Theo!",
+                        "With love, Aunt Clara & Sam ❤️",
                         "May your home glow with warmth, music, and Christmas wonder.",
                     ),
                     (
@@ -86,6 +102,9 @@ class TestSafeTextHandling(unittest.TestCase):
             ):
                 out_png = Path(tmp) / f"card_{idx}.png"
                 copy = build_card_copy(recipient=rec, sender=snd, message=msg)
+                layout = compute_card_layout(draw, copy, font_dir=DEFAULT_FONT_DIR)
+                self.assertGreaterEqual(layout.card_top, MIN_CARD_TOP)
+                self.assertLessEqual(layout.card_bottom, MAX_CARD_BOTTOM)
                 render_keepsake_overlay_png(copy, out_png, font_dir=DEFAULT_FONT_DIR)
                 self.assertTrue(out_png.exists())
                 with Image.open(out_png) as im:
@@ -142,7 +161,7 @@ class TestSafeTextHandling(unittest.TestCase):
         if not DEFAULT_FONT_DIR.exists():
             self.skipTest("OFL fonts not staged")
         with tempfile.TemporaryDirectory() as tmp:
-            for sample in ("新年快乐", "عيد ميلاد مجيد"):
+            for sample in ("新年快乐", "عيد ميلاد مجيد", "Ɛsi"):
                 copy = build_card_copy(recipient=sample, sender="Aunt Clara")
                 with self.assertRaises(ValueError):
                     render_keepsake_overlay_png(copy, Path(tmp) / "bad.png", font_dir=DEFAULT_FONT_DIR)

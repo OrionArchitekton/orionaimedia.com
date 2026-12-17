@@ -32,12 +32,40 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# Guard against STRIPE_API_KEY env var overriding requested test vs live mode
+if [[ -n "${STRIPE_API_KEY:-}" ]]; then
+  if [[ "$MODE" == "test" && ! "$STRIPE_API_KEY" =~ ^(sk|rk)_test_ ]]; then
+    echo "Error: STRIPE_API_KEY conflicts with TEST mode. Unset STRIPE_API_KEY or pass --live-confirmed." >&2
+    exit 2
+  fi
+  if [[ "$MODE" == "live" && ! "$STRIPE_API_KEY" =~ ^(sk|rk)_live_ ]]; then
+    echo "Error: STRIPE_API_KEY conflicts with LIVE mode. Unset STRIPE_API_KEY or use a live key." >&2
+    exit 2
+  fi
+fi
+
+# Verify effective Stripe account & livemode before creating any resources
+ACCOUNT_JSON=$(stripe account retrieve "${EXTRA_FLAGS[@]}")
+printf '%s' "$ACCOUNT_JSON" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+print("Verified Stripe account:", d.get("id"), "business:", (d.get("business_profile") or {}).get("name"))
+'
+
 echo "Creating product in Stripe ${MODE^^} mode..."
 PROD_ID=$(stripe products create "${EXTRA_FLAGS[@]}" \
   -d "name=Personalized Jingle Bells Village Christmas Card (HD Video)" \
   -d "description=A 41-second 1080p60 animated musical Christmas keepsake customized with your recipient names, personal message, and sender signature. Delivered by email within 12 hours." \
   -d "metadata[experiment]=oam-christmas-card-2026" \
-  | python3 -c 'import sys,json; print(json.load(sys.stdin)["id"])')
+  | python3 -c '
+import sys, json
+expected_live = (sys.argv[1] == "live")
+d = json.load(sys.stdin)
+if bool(d.get("livemode")) != expected_live:
+    sys.stderr.write(f"Error: product created with livemode={d.get(\"livemode\")}, expected {expected_live}.\n")
+    sys.exit(2)
+print(d["id"])
+' "$MODE")
 
 echo "Created product: $PROD_ID"
 
@@ -66,6 +94,7 @@ fi
 PL_JSON=$(stripe payment_links create "${EXTRA_FLAGS[@]}" \
   -d "line_items[0][price]=$PRICE_ID" \
   -d "line_items[0][quantity]=1" \
+  -d "payment_method_types[]=card" \
   -d "custom_fields[0][key]=recipientNames" \
   -d "custom_fields[0][label][type]=custom" \
   -d "custom_fields[0][label][custom]=Recipient name(s) (e.g. Maya and Theo)" \
