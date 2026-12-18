@@ -1,5 +1,5 @@
 ---
-verified: 2026-12-16
+verified: 2026-12-18
 review_after: 2026-12-31
 topics:
   - oam
@@ -107,6 +107,9 @@ Configured on `acct_1UIz7aJkJR6ftNd6` (Orion Apex Capital LLC, switcher org `Com
 
 ## 4. Operational Ownership, Christmas Eve Coverage & Cutoff Procedure
 
+> **Stripe CLI preflight (added 2026-12-18).** `scripts/close-christmas-card-sales.sh` and every `stripe ...` command below use the local Stripe CLI profile. Before using them, run `stripe config --list` and confirm the active live key belongs to `acct_1UIz7aJkJR6ftNd6` and has not expired. On 2026-12-18 the CLI profile on astraeus-01 pointed at a different account with a live key that expired 2026-10-26, so these commands would act on the wrong account or fail. If the profile does not match, do not use the CLI. Use the Stripe Dashboard on `acct_1UIz7aJkJR6ftNd6` instead, or the Stripe API through an authorized connector: `GET /v1/checkout/sessions?payment_link=plink_1UnYWkJkJR6ftNd6vVLORqtj&status=open|complete` (follow `starting_after` while `has_more`), `POST /v1/payment_links/plink_1UnYWkJkJR6ftNd6vVLORqtj` with `active=false`, and `POST /v1/checkout/sessions/<id>/expire`.
+
+
 ### Assigned Responsibilities (Confirm Before Live Launch)
 
 | Responsibility | Primary Owner | Backup / Safeguard | Timing |
@@ -142,6 +145,9 @@ At **Thursday, December 24, 2026 at 12:00 PM PT (20:00 UTC)**:
 ---
 
 ## 5. Rollback Procedure (Fast Shutdown < 2 Minutes)
+
+> **Stripe CLI preflight (added 2026-12-18).** `scripts/close-christmas-card-sales.sh` and every `stripe ...` command below use the local Stripe CLI profile. Before using them, run `stripe config --list` and confirm the active live key belongs to `acct_1UIz7aJkJR6ftNd6` and has not expired. On 2026-12-18 the CLI profile on astraeus-01 pointed at a different account with a live key that expired 2026-10-26, so these commands would act on the wrong account or fail. If the profile does not match, do not use the CLI. Use the Stripe Dashboard on `acct_1UIz7aJkJR6ftNd6` instead, or the Stripe API through an authorized connector: `GET /v1/checkout/sessions?payment_link=plink_1UnYWkJkJR6ftNd6vVLORqtj&status=open|complete` (follow `starting_after` while `has_more`), `POST /v1/payment_links/plink_1UnYWkJkJR6ftNd6vVLORqtj` with `active=false`, and `POST /v1/checkout/sessions/<id>/expire`.
+
 
 If a defect, pricing error, or fulfillment overload occurs at any point:
 
