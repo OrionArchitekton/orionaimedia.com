@@ -1,5 +1,5 @@
 ---
-verified: 2026-12-16
+verified: 2026-12-18
 review_after: 2026-12-31
 topics:
   - oam
@@ -107,6 +107,18 @@ Configured on `acct_1UIz7aJkJR6ftNd6` (Orion Apex Capital LLC, switcher org `Com
 
 ## 4. Operational Ownership, Christmas Eve Coverage & Cutoff Procedure
 
+> **Stripe access check (added 2026-12-18; read-only, do it the day before).** `scripts/close-christmas-card-sales.sh` and every `stripe ...` command below use whatever key the CLI resolves: an exported `STRIPE_API_KEY` wins over the stored profile. On 2026-12-18 the stored profile on astraeus-01 pointed at a different account whose live key expired 2026-10-26. Do not print the config (it shows stored keys). The check makes no changes:
+> 1. In the shell you will use, `unset STRIPE_API_KEY` unless you set it on purpose for `acct_1UIz7aJkJR6ftNd6`, then run `stripe payment_links retrieve plink_1UnYWkJkJR6ftNd6vVLORqtj --live` and confirm `"id": "plink_1UnYWkJkJR6ftNd6vVLORqtj"` and `"livemode": true`. A successful read proves read access only.
+> 2. If it fails, the CLI is out for this procedure. Confirm the fallback instead: Dan (or a session he names) signed in to the Dashboard on `acct_1UIz7aJkJR6ftNd6` for deactivation, and a live API connection to that account (for example the Stripe connector) that can list Checkout Sessions by `payment_link`, for listing and expiring sessions.
+> 3. Make no write until the scheduled cutoff or an authorized rollback.
+>
+> **At cutoff or rollback, in this order.** Use the CLI only if the check passed; any CLI error switches you to the fallback at once.
+> 1. Deactivate the link (Dashboard `More options -> Deactivate`, or `POST /v1/payment_links/plink_1UnYWkJkJR6ftNd6vVLORqtj` with `active=false`), then read it back and confirm `"active": false`. During a rollback, start the web checkout stop (step 2 of section 5) right away; do not wait for session cleanup.
+> 2. List `status=open` sessions for the link (`GET /v1/checkout/sessions?payment_link=plink_1UnYWkJkJR6ftNd6vVLORqtj&status=open`, follow `starting_after` while `has_more`; one `status` value per request) and expire each unpaid one at the time this section prescribes (`POST /v1/checkout/sessions/<id>/expire`).
+> 3. After every expiry pass, list `status=complete` sessions (paginated) and reconcile any new payment right away, even while open sessions remain.
+> 4. List `status=open` again and retry expiry for any still open, including after a timeout or unclear error. If one stays open after a retry, tell Dan at once and keep repeating steps 2 to 4. The Stripe shutdown is complete only when a full paginated scan returns zero open sessions.
+
+
 ### Assigned Responsibilities (Confirm Before Live Launch)
 
 | Responsibility | Primary Owner | Backup / Safeguard | Timing |
@@ -142,6 +154,18 @@ At **Thursday, December 24, 2026 at 12:00 PM PT (20:00 UTC)**:
 ---
 
 ## 5. Rollback Procedure (Fast Shutdown < 2 Minutes)
+
+> **Stripe access check (added 2026-12-18; read-only, do it the day before).** `scripts/close-christmas-card-sales.sh` and every `stripe ...` command below use whatever key the CLI resolves: an exported `STRIPE_API_KEY` wins over the stored profile. On 2026-12-18 the stored profile on astraeus-01 pointed at a different account whose live key expired 2026-10-26. Do not print the config (it shows stored keys). The check makes no changes:
+> 1. In the shell you will use, `unset STRIPE_API_KEY` unless you set it on purpose for `acct_1UIz7aJkJR6ftNd6`, then run `stripe payment_links retrieve plink_1UnYWkJkJR6ftNd6vVLORqtj --live` and confirm `"id": "plink_1UnYWkJkJR6ftNd6vVLORqtj"` and `"livemode": true`. A successful read proves read access only.
+> 2. If it fails, the CLI is out for this procedure. Confirm the fallback instead: Dan (or a session he names) signed in to the Dashboard on `acct_1UIz7aJkJR6ftNd6` for deactivation, and a live API connection to that account (for example the Stripe connector) that can list Checkout Sessions by `payment_link`, for listing and expiring sessions.
+> 3. Make no write until the scheduled cutoff or an authorized rollback.
+>
+> **At cutoff or rollback, in this order.** Use the CLI only if the check passed; any CLI error switches you to the fallback at once.
+> 1. Deactivate the link (Dashboard `More options -> Deactivate`, or `POST /v1/payment_links/plink_1UnYWkJkJR6ftNd6vVLORqtj` with `active=false`), then read it back and confirm `"active": false`. During a rollback, start the web checkout stop (step 2 of section 5) right away; do not wait for session cleanup.
+> 2. List `status=open` sessions for the link (`GET /v1/checkout/sessions?payment_link=plink_1UnYWkJkJR6ftNd6vVLORqtj&status=open`, follow `starting_after` while `has_more`; one `status` value per request) and expire each unpaid one at the time this section prescribes (`POST /v1/checkout/sessions/<id>/expire`).
+> 3. After every expiry pass, list `status=complete` sessions (paginated) and reconcile any new payment right away, even while open sessions remain.
+> 4. List `status=open` again and retry expiry for any still open, including after a timeout or unclear error. If one stays open after a retry, tell Dan at once and keep repeating steps 2 to 4. The Stripe shutdown is complete only when a full paginated scan returns zero open sessions.
+
 
 If a defect, pricing error, or fulfillment overload occurs at any point:
 
