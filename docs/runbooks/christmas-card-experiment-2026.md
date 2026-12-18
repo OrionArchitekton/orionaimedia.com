@@ -107,7 +107,14 @@ Configured on `acct_1UIz7aJkJR6ftNd6` (Orion Apex Capital LLC, switcher org `Com
 
 ## 4. Operational Ownership, Christmas Eve Coverage & Cutoff Procedure
 
-> **Stripe CLI preflight (added 2026-12-18).** `scripts/close-christmas-card-sales.sh` and every `stripe ...` command below use the local Stripe CLI profile. Before using them, run `stripe config --list` and confirm the active live key belongs to `acct_1UIz7aJkJR6ftNd6` and has not expired. On 2026-12-18 the CLI profile on astraeus-01 pointed at a different account with a live key that expired 2026-10-26, so these commands would act on the wrong account or fail. If the profile does not match, do not use the CLI. Use the Stripe Dashboard on `acct_1UIz7aJkJR6ftNd6` instead, or the Stripe API through an authorized connector: `GET /v1/checkout/sessions?payment_link=plink_1UnYWkJkJR6ftNd6vVLORqtj&status=open|complete` (follow `starting_after` while `has_more`), `POST /v1/payment_links/plink_1UnYWkJkJR6ftNd6vVLORqtj` with `active=false`, and `POST /v1/checkout/sessions/<id>/expire`.
+> **Stripe CLI preflight (added 2026-12-18).** `scripts/close-christmas-card-sales.sh` and every `stripe ...` command below use whatever key the CLI resolves: an exported `STRIPE_API_KEY` wins over the stored profile. On 2026-12-18 the stored profile on astraeus-01 pointed at a different account whose live key expired 2026-10-26, so these commands would act on the wrong account or fail. Do not print the config (it shows stored keys). Instead, in the same shell you will use for the shutdown:
+> 1. `unset STRIPE_API_KEY` unless you set it on purpose for `acct_1UIz7aJkJR6ftNd6`.
+> 2. Run `stripe payment_links retrieve plink_1UnYWkJkJR6ftNd6vVLORqtj --live` and confirm it succeeds with `"id": "plink_1UnYWkJkJR6ftNd6vVLORqtj"` and `"livemode": true`.
+> 3. If it fails or returns anything else, do not use the CLI. Use the Stripe Dashboard on `acct_1UIz7aJkJR6ftNd6`, or the Stripe API through an authorized connector, in this order:
+>    1. `POST /v1/payment_links/plink_1UnYWkJkJR6ftNd6vVLORqtj` with `active=false` (stops new sessions).
+>    2. `GET /v1/checkout/sessions?payment_link=plink_1UnYWkJkJR6ftNd6vVLORqtj&status=open` and follow `starting_after` while `has_more` (one `status` value per request).
+>    3. `POST /v1/checkout/sessions/<id>/expire` for each unpaid open session at the time this section prescribes.
+>    4. List `status=open` again, then separately list `status=complete` (paginated) to catch any session that completed during the expiry and reconcile it.
 
 
 ### Assigned Responsibilities (Confirm Before Live Launch)
@@ -146,7 +153,14 @@ At **Thursday, December 24, 2026 at 12:00 PM PT (20:00 UTC)**:
 
 ## 5. Rollback Procedure (Fast Shutdown < 2 Minutes)
 
-> **Stripe CLI preflight (added 2026-12-18).** `scripts/close-christmas-card-sales.sh` and every `stripe ...` command below use the local Stripe CLI profile. Before using them, run `stripe config --list` and confirm the active live key belongs to `acct_1UIz7aJkJR6ftNd6` and has not expired. On 2026-12-18 the CLI profile on astraeus-01 pointed at a different account with a live key that expired 2026-10-26, so these commands would act on the wrong account or fail. If the profile does not match, do not use the CLI. Use the Stripe Dashboard on `acct_1UIz7aJkJR6ftNd6` instead, or the Stripe API through an authorized connector: `GET /v1/checkout/sessions?payment_link=plink_1UnYWkJkJR6ftNd6vVLORqtj&status=open|complete` (follow `starting_after` while `has_more`), `POST /v1/payment_links/plink_1UnYWkJkJR6ftNd6vVLORqtj` with `active=false`, and `POST /v1/checkout/sessions/<id>/expire`.
+> **Stripe CLI preflight (added 2026-12-18).** `scripts/close-christmas-card-sales.sh` and every `stripe ...` command below use whatever key the CLI resolves: an exported `STRIPE_API_KEY` wins over the stored profile. On 2026-12-18 the stored profile on astraeus-01 pointed at a different account whose live key expired 2026-10-26, so these commands would act on the wrong account or fail. Do not print the config (it shows stored keys). Instead, in the same shell you will use for the shutdown:
+> 1. `unset STRIPE_API_KEY` unless you set it on purpose for `acct_1UIz7aJkJR6ftNd6`.
+> 2. Run `stripe payment_links retrieve plink_1UnYWkJkJR6ftNd6vVLORqtj --live` and confirm it succeeds with `"id": "plink_1UnYWkJkJR6ftNd6vVLORqtj"` and `"livemode": true`.
+> 3. If it fails or returns anything else, do not use the CLI. Use the Stripe Dashboard on `acct_1UIz7aJkJR6ftNd6`, or the Stripe API through an authorized connector, in this order:
+>    1. `POST /v1/payment_links/plink_1UnYWkJkJR6ftNd6vVLORqtj` with `active=false` (stops new sessions).
+>    2. `GET /v1/checkout/sessions?payment_link=plink_1UnYWkJkJR6ftNd6vVLORqtj&status=open` and follow `starting_after` while `has_more` (one `status` value per request).
+>    3. `POST /v1/checkout/sessions/<id>/expire` for each unpaid open session at the time this section prescribes.
+>    4. List `status=open` again, then separately list `status=complete` (paginated) to catch any session that completed during the expiry and reconcile it.
 
 
 If a defect, pricing error, or fulfillment overload occurs at any point:
