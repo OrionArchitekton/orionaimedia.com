@@ -45,7 +45,7 @@ function baseState(overrides = {}) {
 }
 
 // Runs the script with fake `curl` and `stripe` first on PATH.
-function run(args, { state = baseState(), env = {}, key = FAKE_KEY } = {}) {
+function run(args, { state = baseState(), env = {}, key = FAKE_KEY, bashArgs = [] } = {}) {
     const dir = mkdtempSync(path.join(tmpdir(), 'card-close-test-'));
     const bin = path.join(dir, 'bin');
     spawnSync('mkdir', ['-p', bin]);
@@ -68,7 +68,7 @@ function run(args, { state = baseState(), env = {}, key = FAKE_KEY } = {}) {
     if (key !== null) {
         childEnv.OAM_CARD_STRIPE_KEY = key;
     }
-    const result = spawnSync('bash', [SCRIPT, ...args], { env: childEnv, encoding: 'utf8' });
+    const result = spawnSync('bash', [...bashArgs, SCRIPT, ...args], { env: childEnv, encoding: 'utf8' });
     const calls = readFileSync(logPath, 'utf8')
         .split('\n')
         .filter(Boolean)
@@ -240,7 +240,10 @@ test('--apply deactivates the link first, expires every open session, then reads
     const lastWrite = r.calls.lastIndexOf(r.writes.at(-1));
     const after = r.calls.slice(lastWrite + 1);
     assert(after.some((c) => c.method === 'GET' && c.url === `https://api.stripe.com/v1/payment_links/${LINK}`), 'link read back after writes');
-    assert(after.some((c) => c.method === 'GET' && /status=open/.test(c.url)), 'open sessions re-listed after writes');
+    assert(
+        after.some((c) => c.method === 'GET' && c.url.startsWith('https://api.stripe.com/v1/checkout/sessions?')),
+        'sessions re-listed after writes'
+    );
     assert.match(r.stdout, /Read back: payment link plink_1UnYWkJkJR6ftNd6vVLORqtj active=false/);
     assert.match(r.stdout, /Read back: 0 open sessions remain/);
     assert.match(r.stdout, /Reconcile 1 complete session/);
@@ -345,4 +348,53 @@ test('a key pasted into --account or --payment-link by mistake is not echoed bac
         assert.equal(r.code, 2);
         assert(!r.output.includes('sk_live_PASTED'), r.output);
     }
+});
+
+test('a session page that claims more rows but gives no cursor, or omits has_more, stops the scan (exit 3)', () => {
+    for (const body of [
+        { object: 'list', data: [], has_more: true },
+        { object: 'list', data: [session('cs_live_o1', 'open')] }
+    ]) {
+        const r = run(PINNED_ARGS, {
+            state: busyState({ forcedResponses: { 'GET /v1/checkout/sessions': { status: 200, body } } })
+        });
+        assert.equal(r.code, 3, `expected exit 3 for ${JSON.stringify(body)}:\n${r.output}`);
+        assert.match(r.stderr, /STOPPED/);
+    }
+});
+
+test('running under bash -x (tracing) still never prints the key', () => {
+    const r = run(PINNED_ARGS.concat('--apply'), { state: busyState(), bashArgs: ['-x'] });
+    assert.equal(r.code, 0, r.output.slice(-2000));
+    assert(!r.output.includes(FAKE_KEY), 'xtrace must be off before the key is touched');
+});
+
+test('--apply deactivates before any session scan, so a failing session list cannot leave the link active', () => {
+    const listDown = {
+        'GET /v1/checkout/sessions': { status: 503, body: { error: { type: 'api_error', message: 'unavailable' } } }
+    };
+    for (const extra of [['--apply', '--deactivate-only'], ['--apply']]) {
+        const r = run(PINNED_ARGS.concat(extra), { state: busyState({ forcedResponses: listDown }) });
+        assert.equal(r.code, 3, r.output);
+        assert.equal(r.finalState.link.active, false, `link must be inactive after ${extra.join(' ')}`);
+    }
+
+    const ok = run(PINNED_ARGS.concat('--apply'), { state: busyState() });
+    const firstList = ok.calls.findIndex((c) => c.url.startsWith('https://api.stripe.com/v1/checkout/sessions?'));
+    const deactivate = ok.calls.findIndex((c) => c.method === 'POST' && c.url.endsWith(`/payment_links/${LINK}`));
+    assert(deactivate >= 0 && deactivate < firstList, 'deactivation must come before the expiry snapshot');
+});
+
+test('after expiry, --apply prints refreshed records so a racing payment shows as paid for reconciliation', () => {
+    const r = run(PINNED_ARGS.concat('--apply'), { state: busyState({ completeOnExpire: ['cs_live_o1'] }) });
+    assert.equal(r.code, 0, r.output);
+    const tail = r.stdout.slice(r.stdout.indexOf('Final read back'));
+    const record = tail
+        .split('\n')
+        .filter((line) => line.startsWith('{'))
+        .map((line) => JSON.parse(line))
+        .find((rec) => rec.session_id === 'cs_live_o1');
+    assert(record, `no refreshed record for cs_live_o1 after the final read back:\n${tail}`);
+    assert.equal(record.status, 'complete');
+    assert.equal(record.payment_status, 'paid');
 });

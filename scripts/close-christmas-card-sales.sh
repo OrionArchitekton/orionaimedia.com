@@ -34,6 +34,8 @@
 # printed); 4 a read back after a write failed (link still active or sessions
 # still open): switch to the connector or Dan's Stripe app and tell Dan.
 
+# Tracing (bash -x) would print the key when it is expanded; keep it off.
+set +x
 set -euo pipefail
 
 readonly EXPECTED_ACCOUNT="acct_1UIz7aJkJR6ftNd6"
@@ -270,7 +272,12 @@ for s in data:
         print("COMPLETE:" + sid)
         if s.get("payment_status") != "paid":
             print("UNPAID:" + sid)
-print("CURSOR:" + (data[-1]["id"] if payload.get("has_more") is True and data else ""))
+has_more = payload.get("has_more")
+if not isinstance(has_more, bool):
+    sys.exit("session list has no has_more flag")
+if has_more and not data:
+    sys.exit("session list says has_more but returned no rows")
+print("CURSOR:" + (data[-1]["id"] if has_more else ""))
 PY
     )" || {
       echo "STOPPED: unexpected Checkout Session data from Stripe." >&2
@@ -305,51 +312,52 @@ PY
 # 2. The card link must exist on this account in live mode.
 read_link
 
-# 3. Every session on the link, for reconciliation and the expiry plan.
-echo "Checkout Sessions on $EXPECTED_LINK (one JSON record each):"
-scan_sessions "" 1
-echo "Sessions: $SCAN_TOTAL total, ${#OPEN_IDS[@]} open, ${#COMPLETE_IDS[@]} complete (${#UNPAID_COMPLETE_IDS[@]} complete but not paid yet)."
-
-# 4. The plan.
-echo "Plan:"
-if [[ "$LINK_ACTIVE" == "true" ]]; then
-  echo "  WOULD deactivate payment link $EXPECTED_LINK (active true -> false)"
-else
-  echo "  payment link $EXPECTED_LINK is already inactive: no change"
-fi
-if [[ "$DEACTIVATE_ONLY" == "1" ]]; then
-  echo "  ${#OPEN_IDS[@]} open sessions left open (--deactivate-only); expire them in a later run without it"
-else
-  for sid in "${OPEN_IDS[@]}"; do
-    echo "  WOULD expire open session $sid"
-  done
-  if (( ${#OPEN_IDS[@]} == 0 )); then
-    echo "  no open sessions to expire"
-  fi
-fi
-
 if [[ "$APPLY" != "1" ]]; then
+  # 3. Dry run: every session on the link, for reconciliation, then the plan.
+  echo "Checkout Sessions on $EXPECTED_LINK (one JSON record each):"
+  scan_sessions "" 1
+  echo "Sessions: $SCAN_TOTAL total, ${#OPEN_IDS[@]} open, ${#COMPLETE_IDS[@]} complete (${#UNPAID_COMPLETE_IDS[@]} complete but not paid yet)."
+  echo "Plan:"
+  if [[ "$LINK_ACTIVE" == "true" ]]; then
+    echo "  WOULD deactivate payment link $EXPECTED_LINK (active true -> false)"
+  else
+    echo "  payment link $EXPECTED_LINK is already inactive: no change"
+  fi
+  if [[ "$DEACTIVATE_ONLY" == "1" ]]; then
+    echo "  ${#OPEN_IDS[@]} open sessions left open (--deactivate-only); expire them in a later run without it"
+  else
+    for sid in "${OPEN_IDS[@]}"; do
+      echo "  WOULD expire open session $sid"
+    done
+    if (( ${#OPEN_IDS[@]} == 0 )); then
+      echo "  no open sessions to expire"
+    fi
+  fi
   echo "DRY RUN: no changes made. Re-run with --apply to make the changes above."
   exit 0
 fi
 
-# 5. Apply: deactivate first, so no new session can start, then expire.
+# 3. Apply. Deactivate before any session scan: a failing scan must not leave
+#    the link active, and once it is inactive no new session can start, so the
+#    open-session list below is final.
 if [[ "$LINK_ACTIVE" == "true" ]]; then
   echo "APPLY: deactivating payment link $EXPECTED_LINK"
   stripe_request POST "/v1/payment_links/$EXPECTED_LINK" "active=false"
   if [[ "$HTTP_STATUS" != "200" ]]; then
     echo "ERROR: deactivation request failed ($(describe_error)). Reading the link back." >&2
   fi
+else
+  echo "APPLY: payment link $EXPECTED_LINK is already inactive: no change"
 fi
 require_link_inactive "Read back: payment link"
 
+# 4. Open sessions, listed after deactivation.
+scan_sessions open 0
 if [[ "$DEACTIVATE_ONLY" == "1" ]]; then
-  scan_sessions open 0
   echo "Read back: ${#OPEN_IDS[@]} open sessions left open (--deactivate-only). Run again without --deactivate-only to expire them."
   echo "Done: $EXPECTED_LINK is inactive."
   exit 0
 fi
-
 for sid in "${OPEN_IDS[@]}"; do
   echo "APPLY: expiring open session $sid"
   stripe_request POST "/v1/checkout/sessions/$sid/expire"
@@ -360,12 +368,12 @@ for sid in "${OPEN_IDS[@]}"; do
   fi
 done
 
-# 6. Read back: link inactive, zero open sessions, then what to reconcile.
+# 5. Read back: link inactive, zero open sessions, then what to reconcile.
 require_link_inactive "Final read back: payment link"
-scan_sessions open 0
+echo "Checkout Sessions on $EXPECTED_LINK after the changes (one JSON record each; reconcile from these):"
+scan_sessions "" 1
 echo "Read back: ${#OPEN_IDS[@]} open sessions remain."
 STILL_OPEN=("${OPEN_IDS[@]}")
-scan_sessions complete 0
 echo "Reconcile ${#COMPLETE_IDS[@]} complete session(s) in the order ledger (${#UNPAID_COMPLETE_IDS[@]} not paid yet: track each to paid or failed)."
 for sid in "${UNPAID_COMPLETE_IDS[@]}"; do
   echo "  not paid yet: $sid"
