@@ -259,6 +259,8 @@ else:
 
             env = os.environ.copy()
             env.pop("STRIPE_API_KEY", None)
+            # Never let a real close key reach the close script from this test.
+            env.pop("OAM_CARD_STRIPE_KEY", None)
             env["PATH"] = f"{bin_dir}:{env.get('PATH', '')}"
 
             # 1) Create Payment Link end-to-end (product -> price -> payment_link)
@@ -272,45 +274,32 @@ else:
             self.assertEqual(res_create.returncode, 0, msg=res_create.stderr + res_create.stdout)
             self.assertIn("Payment Link ID: plink_mock123", res_create.stdout)
 
-            # 2) Deactivate + paginate 2 pages in live mode
-            res_close = subprocess.run(
-                [
-                    "bash",
-                    str(scripts_dir / "close-christmas-card-sales.sh"),
-                    "--payment-link",
-                    "plink_mock123",
-                    "--live-confirmed",
-                ],
-                env=env,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            self.assertEqual(res_close.returncode, 0, msg=res_close.stderr + res_close.stdout)
-            self.assertIn('"session_id": "cs_page1"', res_close.stdout)
-            self.assertIn('"session_id": "cs_page2"', res_close.stdout)
-            self.assertIn("Reconciliation complete: 2 session(s) across 2 page(s).", res_close.stdout)
-
-            # 3) List-only reconciliation does NOT call payment_links update
+            # 2) The close script never uses the Stripe CLI (its profile on the
+            #    operator host points at another account). Its full behavior is
+            #    covered by tests/close-christmas-card-sales.test.mjs against a
+            #    fake curl; here we only prove the CLI is never called.
             log_path.unlink()
-            res_list = subprocess.run(
+            log_path.touch()
+            for args in (
+                ["--payment-link", "plink_mock123", "--live-confirmed"],
+                ["--payment-link", "plink_mock123", "--list-only"],
                 [
-                    "bash",
-                    str(scripts_dir / "close-christmas-card-sales.sh"),
+                    "--account",
+                    "acct_1UIz7aJkJR6ftNd6",
                     "--payment-link",
-                    "plink_mock123",
-                    "--list-only",
+                    "plink_1UnYWkJkJR6ftNd6vVLORqtj",
                 ],
-                env=env,
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            self.assertEqual(res_list.returncode, 0, msg=res_list.stderr + res_list.stdout)
-            calls = [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines()]
-            self.assertFalse(any(c[:2] == ["payment_links", "update"] for c in calls))
-            self.assertEqual(sum(1 for c in calls if c[:3] == ["checkout", "sessions", "list"]), 2)
-
+            ):
+                res_close = subprocess.run(
+                    ["bash", str(scripts_dir / "close-christmas-card-sales.sh"), *args],
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                self.assertEqual(res_close.returncode, 2, msg=res_close.stderr + res_close.stdout)
+                self.assertIn("REFUSED", res_close.stderr)
+            self.assertEqual(log_path.read_text(encoding="utf-8"), "")
 
 if __name__ == "__main__":
     unittest.main()
