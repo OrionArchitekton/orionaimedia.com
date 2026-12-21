@@ -388,13 +388,13 @@ test('--apply deactivates before any session scan, so a failing session list can
 test('after expiry, --apply prints refreshed records so a racing payment shows as paid for reconciliation', () => {
     const r = run(PINNED_ARGS.concat('--apply'), { state: busyState({ completeOnExpire: ['cs_live_o1'] }) });
     assert.equal(r.code, 0, r.output);
-    const tail = r.stdout.slice(r.stdout.indexOf('Final read back'));
+    const tail = r.stdout.slice(r.stdout.indexOf('after the changes'));
     const record = tail
         .split('\n')
         .filter((line) => line.startsWith('{'))
         .map((line) => JSON.parse(line))
         .find((rec) => rec.session_id === 'cs_live_o1');
-    assert(record, `no refreshed record for cs_live_o1 after the final read back:\n${tail}`);
+    assert(record, `no refreshed record for cs_live_o1 after the changes:\n${tail}`);
     assert.equal(record.status, 'complete');
     assert.equal(record.payment_status, 'paid');
 });
@@ -418,5 +418,84 @@ test('the key is not exported to child processes (curl sees it only on stdin)', 
         for (const call of r.calls) {
             assert.deepEqual(call.envKeyNames, [], `child env carries the key: ${call.envKeyNames}`);
         }
+    }
+});
+
+test('if the final link read fails, --apply still prints refreshed session records before exiting', () => {
+    const r = run(PINNED_ARGS.concat('--apply'), {
+        state: busyState({
+            completeOnExpire: ['cs_live_o1'],
+            // Link reads: 1 initial, 2 after deactivation, 3 final. The 3rd fails.
+            failFrom: {
+                [`GET /v1/payment_links/${LINK}`]: {
+                    from: 3,
+                    response: { status: 503, body: { error: { type: 'api_error', message: 'unavailable' } } }
+                }
+            }
+        })
+    });
+    assert.notEqual(r.code, 0, r.output);
+    const record = r.stdout
+        .split('\n')
+        .filter((line) => line.startsWith('{'))
+        .map((line) => JSON.parse(line))
+        .filter((rec) => rec.session_id === 'cs_live_o1')
+        .at(-1);
+    assert(record, r.output);
+    assert.equal(record.status, 'complete');
+    assert.equal(record.payment_status, 'paid');
+    assert.match(r.stderr, /HTTP 503/);
+});
+
+const PROBE_URL = 'https://api.stripe.com/v1/checkout/sessions/cs_live_preflight0/expire';
+
+test('--preflight proves a secret key can expire sessions using a made-up session id, changing nothing', () => {
+    const r = run(PINNED_ARGS.concat('--preflight'), { state: busyState() });
+    assert.equal(r.code, 0, r.output);
+    assert.deepEqual(r.writes.map((c) => c.url), [PROBE_URL], 'the probe is the only POST');
+    assert.match(r.stdout, /PREFLIGHT PASS/);
+    assert.equal(r.finalState.link.active, true);
+    assert.equal(r.finalState.sessions.filter((s) => s.status === 'open').length, 3);
+});
+
+test('--preflight fails closed (exit 3) on a permission error, an odd answer, or a restricted key it cannot prove', () => {
+    const denied = run(PINNED_ARGS.concat('--preflight'), {
+        state: busyState({
+            forcedResponses: {
+                'POST /v1/checkout/sessions/cs_live_preflight0/expire': {
+                    status: 403,
+                    body: { error: { type: 'invalid_request_error', code: 'permission_error', message: 'The provided key sk_live_FAKE does not have the required permissions' } }
+                }
+            }
+        })
+    });
+    assert.equal(denied.code, 3, denied.output);
+    assert.match(denied.stderr, /PREFLIGHT FAIL/);
+    assert(!denied.output.includes(FAKE_KEY));
+
+    const odd = run(PINNED_ARGS.concat('--preflight'), {
+        state: busyState({
+            forcedResponses: { 'POST /v1/checkout/sessions/cs_live_preflight0/expire': { status: 200, body: { id: 'cs_live_preflight0' } } }
+        })
+    });
+    assert.equal(odd.code, 3, odd.output);
+    assert.match(odd.stderr, /PREFLIGHT FAIL/);
+
+    const restricted = run(PINNED_ARGS.concat('--preflight'), {
+        key: 'rk_live_FAKE',
+        state: busyState({ validKey: 'rk_live_FAKE' })
+    });
+    assert.equal(restricted.code, 3, restricted.output);
+    assert.match(restricted.stderr, /PREFLIGHT NOT PROVEN/);
+    for (const r of [denied, odd, restricted]) {
+        assert.deepEqual(r.writes.map((c) => c.url), [PROBE_URL]);
+    }
+});
+
+test('--preflight cannot be combined with --apply or --deactivate-only', () => {
+    for (const extra of [['--preflight', '--apply'], ['--apply', '--preflight'], ['--preflight', '--deactivate-only']]) {
+        const r = run(PINNED_ARGS.concat(extra), { state: busyState() });
+        assert.equal(r.code, 2, r.output);
+        assert.equal(r.calls.length, 0);
     }
 });

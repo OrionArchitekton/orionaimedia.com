@@ -75,6 +75,14 @@ function route() {
     if (forced) {
         return forced;
     }
+    // failFrom: { 'METHOD /path': { from: N, response } } fails the Nth and later calls.
+    const counts = (state.callCounts = state.callCounts || {});
+    const key = `${method} ${path}`;
+    counts[key] = (counts[key] || 0) + 1;
+    const failFrom = (state.failFrom || {})[key];
+    if (failFrom && counts[key] >= failFrom.from) {
+        return failFrom.response;
+    }
 
     if (method === 'GET' && path === '/v1/account') {
         return { status: 200, body: state.account };

@@ -10,12 +10,16 @@
 #   scripts/close-christmas-card-sales.sh \
 #     --account acct_1UIz7aJkJR6ftNd6 \
 #     --payment-link plink_1UnYWkJkJR6ftNd6vVLORqtj \
-#     [--apply] [--deactivate-only]
+#     [--apply] [--deactivate-only] | [--preflight]
 #
 #   (no --apply)       dry run: verify, list every session, print the plan
 #   --apply            deactivate the link, expire open sessions, read back
 #   --deactivate-only  with or without --apply: leave open sessions alone
 #                      (the cutoff deactivates at 12:00 PT and expires at 12:15)
+#   --preflight        alone: prove the key can expire Checkout Sessions by
+#                      asking Stripe to expire a made-up session id (nothing
+#                      can change). Passes only for a secret key; a restricted
+#                      key cannot be proven this way and fails closed (exit 3).
 #
 # Safety (fails closed on every check):
 #   - Acts only on account acct_1UIz7aJkJR6ftNd6 and Payment Link
@@ -27,7 +31,8 @@
 #   - Before anything else it asks Stripe which account the key belongs to
 #     (GET /v1/account) and stops unless the answer is acct_1UIz7aJkJR6ftNd6.
 #   - Dry run by default: prints what it would change and makes no writes.
-#     Writes only with --apply, then reads everything back.
+#     Writes only with --apply, then reads everything back. --preflight sends
+#     one expire request for a made-up session id, which cannot change anything.
 #
 # Exit codes: 0 done (or dry run printed); 2 refused before any request;
 # 3 a Stripe read or check failed (nothing written unless an APPLY line was
@@ -40,9 +45,10 @@ set -euo pipefail
 
 readonly EXPECTED_ACCOUNT="acct_1UIz7aJkJR6ftNd6"
 readonly EXPECTED_LINK="plink_1UnYWkJkJR6ftNd6vVLORqtj"
+readonly PROBE_SESSION="cs_live_preflight0"
 
 usage() {
-  echo "Usage: $0 --account $EXPECTED_ACCOUNT --payment-link $EXPECTED_LINK [--apply] [--deactivate-only]" >&2
+  echo "Usage: $0 --account $EXPECTED_ACCOUNT --payment-link $EXPECTED_LINK [--apply] [--deactivate-only] | [--preflight]" >&2
 }
 
 refuse() {
@@ -54,6 +60,7 @@ ACCOUNT=""
 PLINK_ID=""
 APPLY=0
 DEACTIVATE_ONLY=0
+PREFLIGHT=0
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -75,6 +82,10 @@ while [[ $# -gt 0 ]]; do
       DEACTIVATE_ONLY=1
       shift
       ;;
+    --preflight)
+      PREFLIGHT=1
+      shift
+      ;;
     *)
       usage
       refuse "unknown argument: $1"
@@ -87,6 +98,9 @@ if [[ "$ACCOUNT" != "$EXPECTED_ACCOUNT" ]]; then
 fi
 if [[ "$PLINK_ID" != "$EXPECTED_LINK" ]]; then
   refuse "--payment-link must be $EXPECTED_LINK. The value given is not shown."
+fi
+if [[ "$PREFLIGHT" == "1" && ( "$APPLY" == "1" || "$DEACTIVATE_ONLY" == "1" ) ]]; then
+  refuse "--preflight runs alone; it cannot be combined with --apply or --deactivate-only."
 fi
 
 # The one key source. STRIPE_API_KEY and the Stripe CLI profile are ignored on
@@ -139,6 +153,18 @@ except Exception:
     err = {}
 msg = re.sub(r"\b([a-z]{2})_(live|test)_[A-Za-z0-9*]*", r"\1_\2_<redacted>", str(err.get("message", "")))
 print(f"HTTP {status} {err.get('type', 'no_error_body')}/{err.get('code', '-')}: {msg[:300]}")
+PY
+}
+
+# error_code: prints error.code of the last response ("" if none).
+error_code() {
+  python3 - "$RESP_BODY" <<'PY'
+import json, sys
+try:
+    with open(sys.argv[1]) as fh:
+        print(((json.load(fh) or {}).get("error") or {}).get("code") or "")
+except Exception:
+    print("")
 PY
 }
 
@@ -323,6 +349,27 @@ PY
 # 2. The card link must exist on this account in live mode.
 read_link
 
+if [[ "$PREFLIGHT" == "1" ]]; then
+  # Expiry permission probe. It asks Stripe to expire a made-up session id that
+  # is far shorter than any real one, so no real session can match and nothing
+  # changes. 404 resource_missing means the request reached the expire
+  # endpoint on this account. For a secret key (every permission) that is
+  # proof. For a restricted key it is not: Stripe does not document whether
+  # the permission check runs before the lookup, so it fails closed.
+  echo "PREFLIGHT: POST /v1/checkout/sessions/$PROBE_SESSION/expire (made-up id; no real session can match)"
+  stripe_request POST "/v1/checkout/sessions/$PROBE_SESSION/expire"
+  if [[ "$HTTP_STATUS" == "404" && "$(error_code)" == "resource_missing" ]]; then
+    if [[ "$_CARD_CLOSE_KEY" == sk_live_* ]]; then
+      echo "PREFLIGHT PASS: this secret key can expire Checkout Sessions on $EXPECTED_ACCOUNT. Nothing was changed."
+      exit 0
+    fi
+    echo "PREFLIGHT NOT PROVEN: Stripe answered 404 resource_missing, but for a restricted key that does not prove Checkout Sessions write permission without touching a real session. Use a secret key for this preflight, or treat expiry through this key as unproven and tell Dan. Nothing was changed." >&2
+    exit 3
+  fi
+  echo "PREFLIGHT FAIL: this key cannot be shown to expire Checkout Sessions ($(describe_error)). Do not rely on it for expiry; tell Dan. Nothing was changed." >&2
+  exit 3
+fi
+
 if [[ "$APPLY" != "1" ]]; then
   # 3. Dry run: every session on the link, for reconciliation, then the plan.
   echo "Checkout Sessions on $EXPECTED_LINK (one JSON record each):"
@@ -379,8 +426,9 @@ for sid in "${OPEN_IDS[@]}"; do
   fi
 done
 
-# 5. Read back: link inactive, zero open sessions, then what to reconcile.
-require_link_inactive "Final read back: payment link"
+# 5. Read back. Sessions first, so the refreshed records (including any buyer
+#    who paid during the expiry pass) are printed even if the final link read
+#    then fails; then the link; then the open-session gate.
 echo "Checkout Sessions on $EXPECTED_LINK after the changes (one JSON record each; reconcile from these):"
 scan_sessions "" 1
 echo "Read back: ${#OPEN_IDS[@]} open sessions remain."
@@ -389,10 +437,11 @@ echo "Reconcile ${#COMPLETE_IDS[@]} complete session(s) in the order ledger (${#
 for sid in "${UNPAID_COMPLETE_IDS[@]}"; do
   echo "  not paid yet: $sid"
 done
+for sid in "${STILL_OPEN[@]}"; do
+  echo "STILL OPEN: $sid" >&2
+done
+require_link_inactive "Final read back: payment link"
 if (( ${#STILL_OPEN[@]} > 0 )); then
-  for sid in "${STILL_OPEN[@]}"; do
-    echo "STILL OPEN: $sid" >&2
-  done
   echo "STOPPED: open sessions remain. Re-run with --apply; if one stays open after a retry, tell Dan now." >&2
   exit 4
 fi
