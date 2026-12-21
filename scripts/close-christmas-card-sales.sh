@@ -97,6 +97,15 @@ fi
 if [[ ! "$OAM_CARD_STRIPE_KEY" =~ ^(sk|rk)_live_[A-Za-z0-9]+$ ]]; then
   refuse "OAM_CARD_STRIPE_KEY is not a live secret (sk_live_) or restricted (rk_live_) key. Value not shown."
 fi
+# Keep the key in a shell variable only, so curl, python3 and mktemp do not
+# inherit it in their environments. printf is a builtin, so the key reaches
+# curl through the pipe on stdin and nowhere else.
+# unset first drops any inherited export of the same name; set +a stops
+# allexport from re-exporting it.
+set +a
+unset _CARD_CLOSE_KEY
+_CARD_CLOSE_KEY="$OAM_CARD_STRIPE_KEY"
+unset OAM_CARD_STRIPE_KEY
 
 RESP_BODY="$(mktemp)"
 trap 'rm -f "$RESP_BODY"' EXIT
@@ -114,7 +123,7 @@ stripe_request() {
   fi
   args+=("https://api.stripe.com${path}")
   : > "$RESP_BODY"
-  HTTP_STATUS="$(printf 'header = "Authorization: Bearer %s"\n' "$OAM_CARD_STRIPE_KEY" | curl "${args[@]}")" || HTTP_STATUS="000"
+  HTTP_STATUS="$(printf 'header = "Authorization: Bearer %s"\n' "$_CARD_CLOSE_KEY" | curl "${args[@]}")" || HTTP_STATUS="000"
 }
 
 # Prints a one-line summary of a failed response. Any key-like token in
@@ -250,6 +259,8 @@ for s in data:
         sys.exit("session with an unexpected id")
     if s.get("livemode") is not True or s.get("payment_link") != link:
         sys.exit(f"session {sid} is not a live session of {link}")
+    if s.get("status") not in ("open", "complete", "expired"):
+        sys.exit(f"session {sid} has an unknown status; check it by hand")
     pi = s.get("payment_intent")
     fields = {f.get("key"): (f.get("text") or {}).get("value", "") for f in s.get("custom_fields") or []}
     print("RECORD:" + json.dumps({

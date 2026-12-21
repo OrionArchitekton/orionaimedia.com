@@ -42,7 +42,15 @@ const state = JSON.parse(readFileSync(statePath, 'utf8'));
 
 appendFileSync(
     process.env.FAKE_STRIPE_LOG,
-    `${JSON.stringify({ argv, method, url, data, bearer })}\n`
+    `${JSON.stringify({
+        argv,
+        method,
+        url,
+        data,
+        bearer,
+        // Names of environment variables that hold a live-key-shaped value.
+        envKeyNames: Object.keys(process.env).filter((k) => /(sk|rk)_live_/.test(process.env[k] || ''))
+    })}\n`
 );
 
 function stripeError(status, type, message, code) {

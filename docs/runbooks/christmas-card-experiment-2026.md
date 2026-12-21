@@ -116,22 +116,22 @@ Every Stripe step in sections 4 and 5 runs on `acct_1UIz7aJkJR6ftNd6` against `p
 1. **Stripe connector (primary).** The 2026-12-24 20:00 UTC close runs through the Stripe connector. Proven 2026-12-21: a metadata write (`close_test=2026-12-21`) on the live link went through on `acct_1UIz7aJkJR6ftNd6` and read back in a separate call (link still active, URL and $9.99 price unchanged). The connector can deactivate the link (`POST /v1/payment_links/plink_1UnYWkJkJR6ftNd6vVLORqtj`, `active=false`), list sessions (`GET /v1/checkout/sessions?payment_link=plink_1UnYWkJkJR6ftNd6vVLORqtj&status=open`) and expire them (`POST /v1/checkout/sessions/<id>/expire`).
 2. **Dan's Stripe app (backup).** Dan, signed in to `acct_1UIz7aJkJR6ftNd6` (not Bluevine `acct_1TK5P52KyBDV5EfY`), deactivates the link (`Payment links -> plink_1UnYWkJkJR6ftNd6vVLORqtj -> More options -> Deactivate`). Session expiry still needs path 1 or 3.
 3. **`scripts/close-christmas-card-sales.sh` (third path).** Never uses the Stripe CLI or `STRIPE_API_KEY`. It fails closed unless `--account acct_1UIz7aJkJR6ftNd6 --payment-link plink_1UnYWkJkJR6ftNd6vVLORqtj` are both given, reads its key only from `OAM_CARD_STRIPE_KEY`, and asks Stripe which account the key belongs to (`GET /v1/account`) before anything else. It is a dry run unless `--apply` is given, and after writing it reads the link and the open sessions back. The key is a live secret key, or a restricted key that can read the account and write Payment Links and Checkout Sessions, that Dan provides for this run; agents never create, store or print it.
+   Dry run (writes nothing; safe at any time):
    ```bash
    read -rs OAM_CARD_STRIPE_KEY && export OAM_CARD_STRIPE_KEY   # paste the key; nothing is echoed
-   # Dry run: verifies account and link, prints every session and the plan, writes nothing.
    bash scripts/close-christmas-card-sales.sh --account acct_1UIz7aJkJR6ftNd6 --payment-link plink_1UnYWkJkJR6ftNd6vVLORqtj
-   # Deactivate only (12:00 PM PT step), then read back:
-   bash scripts/close-christmas-card-sales.sh --account acct_1UIz7aJkJR6ftNd6 --payment-link plink_1UnYWkJkJR6ftNd6vVLORqtj --apply --deactivate-only
-   # Deactivate if still active, expire every open session, read back:
-   bash scripts/close-christmas-card-sales.sh --account acct_1UIz7aJkJR6ftNd6 --payment-link plink_1UnYWkJkJR6ftNd6vVLORqtj --apply
    unset OAM_CARD_STRIPE_KEY
    ```
+   The write commands are not listed here on purpose. `--apply` writes at once with no confirmation, so each write command appears only in the step that says when to run it: `--apply --deactivate-only` at 12:00 PM PT (cutoff step 2), `--apply` at 12:15 PM PT (cutoff step 3), and `--apply` in a rollback (section 5, step 1a). Run each only at that time, with the key set the same way (`read -rs`, then `unset` after).
+
    Exit codes: `0` done; `2` refused before any request; `3` a Stripe read or check failed; `4` a read back after a write failed (link still active or sessions still open). On `3` or `4`, switch to path 1 or 2 at once and tell Dan.
+
+   **Which copy of the script.** The version described here is on branch `codex/card-close-script-20261221` (PR #18), which merges after the close. Until then, the copy on `main` still calls the Stripe CLI and is not a valid fallback. Run path 3 only from a checkout of that branch, and record its commit (`git rev-parse --short HEAD`) during the preflight.
 
 **Preflight (read only, do it the day before).** Make no write until the scheduled cutoff or an authorized rollback.
 1. Connector: read `plink_1UnYWkJkJR6ftNd6vVLORqtj` back and confirm `"livemode": true` and `"active": true`, then list `status=open` sessions for it. A successful read proves read access only; the 2026-12-21 metadata write is the write proof.
 2. Dan's app: confirm it is signed in to `acct_1UIz7aJkJR6ftNd6` and shows the link.
-3. Script (only if Dan provides a key): the dry run prints `Account check: Stripe says the key belongs to acct_1UIz7aJkJR6ftNd6` and ends with `DRY RUN: no changes made`.
+3. Script (only if Dan provides a key): from a checkout of the reviewed branch (record its commit), the dry run prints `Account check: Stripe says the key belongs to acct_1UIz7aJkJR6ftNd6` and ends with `DRY RUN: no changes made`.
 
 **At cutoff or rollback, in this order (any path).**
 1. Deactivate the link, then read it back and confirm `"active": false`. During a rollback, start the web checkout stop (step 2 of section 5) right away; do not wait for session cleanup.

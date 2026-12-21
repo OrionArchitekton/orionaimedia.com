@@ -398,3 +398,25 @@ test('after expiry, --apply prints refreshed records so a racing payment shows a
     assert.equal(record.status, 'complete');
     assert.equal(record.payment_status, 'paid');
 });
+
+test('a session with a missing or unknown status stops the scan (exit 3) instead of being left uncounted', () => {
+    for (const status of [null, undefined, 'mystery']) {
+        const state = busyState();
+        state.sessions[2].status = status;
+        if (status === undefined) delete state.sessions[2].status;
+        const r = run(PINNED_ARGS, { state });
+        assert.equal(r.code, 3, `expected exit 3 for status ${String(status)}:\n${r.output}`);
+        assert.match(r.stderr, /STOPPED/);
+    }
+});
+
+test('the key is not exported to child processes (curl sees it only on stdin)', () => {
+    // Pre-exported variables with likely internal names must not carry the key either.
+    for (const env of [{}, { STRIPE_KEY: 'preexisting' }, { _CARD_CLOSE_KEY: 'preexisting' }]) {
+        const r = run(PINNED_ARGS.concat('--apply'), { state: busyState(), env });
+        assert.equal(r.code, 0, r.output);
+        for (const call of r.calls) {
+            assert.deepEqual(call.envKeyNames, [], `child env carries the key: ${call.envKeyNames}`);
+        }
+    }
+});
