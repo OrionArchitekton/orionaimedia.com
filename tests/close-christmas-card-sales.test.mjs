@@ -350,6 +350,16 @@ test('a key pasted into --account or --payment-link by mistake is not echoed bac
     }
 });
 
+test('a key passed as an extra or unknown argument is refused before any request and never printed', () => {
+    for (const extra of [['sk_live_PASTED'], ['--api-key=sk_live_PASTED'], ['--apply', '--deactivate-only', 'sk_live_PASTED']]) {
+        const r = run(PINNED_ARGS.concat(extra));
+        assert.equal(r.code, 2, r.output);
+        assert.equal(r.calls.length, 0);
+        assert.match(r.output, /unknown argument/);
+        assert(!r.output.includes('sk_live_PASTED'), r.output);
+    }
+});
+
 test('a session page that claims more rows but gives no cursor, or omits has_more, stops the scan (exit 3)', () => {
     for (const body of [
         { object: 'list', data: [], has_more: true },

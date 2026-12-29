@@ -36,8 +36,10 @@
 #
 # Exit codes: 0 done (or dry run printed); 2 refused before any request;
 # 3 a Stripe read or check failed (nothing written unless an APPLY line was
-# printed); 4 a read back after a write failed (link still active or sessions
-# still open): switch to the connector or Dan's Stripe app and tell Dan.
+# printed): switch to the connector or Dan's Stripe app and tell Dan;
+# 4 a read back after a write failed. Link still active: switch the same way.
+# Sessions still open: run --apply again (the connector and the app cannot
+# expire a session); if one stays open after the retry, tell Dan.
 
 # Tracing (bash -x) would print the key when it is expanded; keep it off.
 set +x
@@ -88,7 +90,7 @@ while [[ $# -gt 0 ]]; do
       ;;
     *)
       usage
-      refuse "unknown argument: $1"
+      refuse "unknown argument. The value given is not shown."
       ;;
   esac
 done

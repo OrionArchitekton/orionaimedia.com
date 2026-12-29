@@ -125,7 +125,7 @@ Every Stripe step in sections 4 and 5 runs on `acct_1UIz7aJkJR6ftNd6` against `p
    ```
    The write commands are not listed here on purpose. `--apply` writes at once with no confirmation, so each write command appears only in the step that says when to run it: `--apply --deactivate-only` at 12:00 PM PT (cutoff step 2), `--apply` at 12:15 PM PT (cutoff step 3), and in a rollback `--apply --deactivate-only` (section 5, step 1) then `--apply` (step 1a). Run each only at that time, with the key set the same way (`read -rs`, then `unset` after).
 
-   Exit codes: `0` done; `2` refused before any request; `3` a Stripe read or check failed; `4` a read back after a write failed (link still active or sessions still open). On `3` or `4`, switch to path 1 or 2 at once and tell Dan.
+   Exit codes: `0` done; `2` refused before any request; `3` a Stripe read or check failed; `4` a read back after a write failed (link still active or sessions still open). On `3`, or on `4` with the link still active, switch to path 1 or 2 at once and tell Dan. On `4` with the link inactive and sessions still open, run `--apply` again (paths 1 and 2 cannot expire a session); if one stays open after the retry, tell Dan at once.
 
    **Which copy of the script.** The version described here is on branch `codex/card-close-script-20261221` (PR #18), which merges after the close. Until then, the copy on `main` still calls the Stripe CLI and is not a valid fallback. Run path 3 only from a checkout of that branch, and record its commit (`git rev-parse --short HEAD`) during the preflight.
 
@@ -191,8 +191,10 @@ If a defect, pricing error, or fulfillment overload occurs at any point:
    bash scripts/close-christmas-card-sales.sh --account acct_1UIz7aJkJR6ftNd6 --payment-link plink_1UnYWkJkJR6ftNd6vVLORqtj --apply
    ```
 2. **Immediate web checkout stop (<30 seconds; start it as soon as the step 1 deactivation call is sent):** Remove `STRIPE_CHRISTMAS_CARD_PAYMENT_LINK` from Vercel `oam-web` Production (`vercel env rm STRIPE_CHRISTMAS_CARD_PAYMENT_LINK production`) and redeploy, which switches `/christmas-card` cleanly to fail-closed `"Opening Soon"` / unavailable state.
-3. **Full code rollback (<2 minutes):** Revert the experiment commit on `main`:
-   - For a squash-merged PR commit: `git revert <squash_sha> && git push origin main`
-   - For a two-parent merge commit: `git revert -m 1 <merge_sha> && git push origin main`
+3. **Full code rollback (<2 minutes):** Revert on `main`, newest first. The change that brought this version of the runbook and the close script (PR #19) edits files that the launch commit `801ee3f` (PR #16) added, so reverting `801ee3f` alone stops with conflicts before the push. This also removes this runbook and the script, so finish steps 1, 1a and 2 first and keep this page open:
+   - Find the PR #19 commit on `main` (its title ends with `#19` or names it): `git log --oneline --first-parent -10`
+   - PR #19 merged as one squash commit: `git revert --no-edit <pr19_squash_sha> && git revert --no-edit 801ee3f && git push origin main`
+   - PR #19 merged as a two-parent merge commit: `git revert --no-edit -m 1 <pr19_merge_sha> && git revert --no-edit 801ee3f && git push origin main`
+   - If a later commit touched the same files, revert that one first. On any conflict: `git revert --abort`; step 2 already keeps the sale closed, so tell Dan instead of forcing it.
    Verify `https://www.orionaimedia.com/christmas-card` returns `404` while `/` and `/privacy` remain `200`.
 4. **Customer safety:** Fulfill or issue a 100% Stripe refund for every paid session returned by step 1a.
